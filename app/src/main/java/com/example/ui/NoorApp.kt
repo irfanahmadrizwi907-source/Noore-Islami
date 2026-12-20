@@ -1,0 +1,546 @@
+package com.example.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.data.AppLanguage
+import com.example.data.NoorScreen
+import com.example.data.NoorUiState
+import com.example.data.stringsFor
+import com.example.domain.LiveLocationHelper
+import com.example.ui.components.neumorphicOuter
+import com.example.ui.screens.ColourStudioScreen
+import com.example.ui.screens.DuaScreen
+import com.example.ui.screens.HijriCalendarScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.MoreScreen
+import com.example.ui.screens.NamazScreen
+import com.example.ui.screens.QiblaScreen
+import com.example.ui.screens.RamadanScreen
+import com.example.ui.screens.TasbeehScreen
+import com.example.ui.theme.NastaliqFontFamily
+import com.example.ui.theme.NoorThemeValues
+import com.example.ui.theme.NunitoFontFamily
+
+@Composable
+fun NoorApp(
+    state: NoorUiState,
+    viewModel: NoorViewModel,
+) {
+    val tokens = NoorThemeValues.tokens
+    val colors = tokens.colors
+    val labels = remember(state.language) { stringsFor(state.language) }
+    val scrollState = rememberScrollState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { /* Gracefully continue whether allowed or denied */ }
+
+    fun requestNotificationsIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                runCatching {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
+    }
+
+    val startupLocationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            viewModel.startLiveLocationTracking()
+            viewModel.refreshLiveLocation(
+                preferFresh = true,
+                locatingLabel = labels.locating,
+                doneLabel = labels.locationSet,
+                fallbackLabel = labels.allowLocationHint,
+            )
+        } else {
+            viewModel.setLocationStatus(labels.allowLocationHint)
+        }
+        requestNotificationsIfNeeded()
+    }
+
+    LaunchedEffect(Unit) {
+        if (LiveLocationHelper.hasLocationPermission(context)) {
+            viewModel.startLiveLocationTracking()
+            viewModel.refreshLiveLocation(
+                preferFresh = false,
+                doneLabel = null,
+            )
+            requestNotificationsIfNeeded()
+        } else if (!state.hasRequestedLocationOnLaunch) {
+            viewModel.markLocationPermissionRequested()
+            runCatching {
+                startupLocationPermissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                    ),
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(state.currentScreen) {
+        scrollState.scrollTo(0)
+    }
+
+    DisposableEffect(lifecycleOwner, viewModel, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    viewModel.unregisterCompass()
+                    viewModel.stopLiveLocationTracking()
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.resumeCompassIfEnabled()
+                    if (LiveLocationHelper.hasLocationPermission(context)) {
+                        viewModel.startLiveLocationTracking()
+                        viewModel.refreshLiveLocation(preferFresh = false)
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    BackHandler(enabled = !state.currentScreen.isTopLevel) {
+        viewModel.navigateBack()
+    }
+
+    // Keep background full bleed edge-to-edge while safely constraining card column width
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgColor),
+    ) {
+        AnimatedContent(
+            targetState = state.currentScreen,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "screenTransition",
+            modifier = Modifier.fillMaxSize(),
+        ) { screen ->
+            if (screen == NoorScreen.HOME) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 12.dp, bottom = 102.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 460.dp),
+                    ) {
+                        HomeScreen(
+                            state = state,
+                            labels = labels,
+                            onNavigate = viewModel::navigateTo,
+                            onToggleClockFormat = viewModel::toggleClockFormat,
+                            onAddAudioTracks = viewModel::addAudioTracks,
+                            onTogglePlayPause = viewModel::togglePlayPause,
+                            onSkipPrevTrack = viewModel::skipPrevTrack,
+                            onSkipNextTrack = viewModel::skipNextTrack,
+                        )
+                    }
+                }
+            } else if (screen == NoorScreen.QURAN) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(bottom = 102.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 600.dp),
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides colors.inkColor) {
+                            QuranHomeScreen(
+                                modifier = Modifier.fillMaxSize(),
+                                onExit = { viewModel.navigateTo(NoorScreen.HOME) },
+                            )
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 14.dp, bottom = 128.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 460.dp),
+                    ) {
+                        when (screen) {
+                            NoorScreen.HOME -> Unit
+                            NoorScreen.QURAN -> Unit
+                            NoorScreen.NAMAZ -> NamazScreen(
+                                state = state,
+                                labels = labels,
+                                onSelectCalcMethod = viewModel::setCalcMethod,
+                                onSelectAsrMethod = viewModel::setAsrMethod,
+                                onSetLocation = viewModel::setLocation,
+                                onSetLocationStatus = viewModel::setLocationStatus,
+                                onSelectManualCity = { city ->
+                                    viewModel.selectManualCity(city, statusMessage = labels.locationSet)
+                                },
+                                onSelectTimeZone = viewModel::setPrayerTimeZone,
+                                onConfirmLiveLocation = { live ->
+                                    viewModel.confirmLiveLocation(live, statusMessage = labels.locationSet)
+                                },
+                                onAdjustPrayerOffset = viewModel::adjustPrayerOffset,
+                                onResetPrayerOffsets = viewModel::resetPrayerOffsets,
+                                onRefreshLiveLocation = { preferFresh ->
+                                    viewModel.refreshLiveLocation(
+                                        preferFresh = preferFresh,
+                                        locatingLabel = labels.locating,
+                                        doneLabel = labels.locationSet,
+                                        fallbackLabel = labels.allowLocationHint,
+                                    )
+                                },
+                            )
+                            NoorScreen.QIBLA -> QiblaScreen(
+                                state = state,
+                                labels = labels,
+                                onToggleCompass = viewModel::toggleCompass,
+                            )
+                            NoorScreen.MORE -> MoreScreen(
+                                state = state,
+                                labels = labels,
+                                onNavigate = viewModel::navigateTo,
+                                onSelectLanguage = viewModel::setLanguage,
+                                onVolumeChange = viewModel::setVolume,
+                                onAdjustHijri = viewModel::adjustHijri,
+                                onApplyPreset = viewModel::applyPreset,
+                            )
+                            NoorScreen.STUDIO -> ColourStudioScreen(
+                                state = state,
+                                labels = labels,
+                                onBack = viewModel::navigateBack,
+                                onApplyPreset = viewModel::applyPreset,
+                                onUpdateColorSlot = viewModel::updateColorSlot,
+                                onShadowDepthChange = viewModel::setShadowDepth,
+                                onCornerRadiusChange = viewModel::setCornerRadius,
+                                onResetTheme = viewModel::resetTheme,
+                            )
+                            NoorScreen.HIJRI -> HijriCalendarScreen(
+                                state = state,
+                                labels = labels,
+                                onBack = viewModel::navigateBack,
+                            )
+                            NoorScreen.RAMADAN -> RamadanScreen(
+                                state = state,
+                                labels = labels,
+                                onBack = viewModel::navigateBack,
+                            )
+                            NoorScreen.TASBEEH -> TasbeehScreen(
+                                state = state,
+                                labels = labels,
+                                onBack = viewModel::navigateBack,
+                                onIncrement = viewModel::incrementTasbeeh,
+                                onReset = viewModel::resetTasbeeh,
+                                onSelectTarget = viewModel::setTasbeehTarget,
+                                onSelectDhikr = viewModel::selectDhikr,
+                            )
+                            NoorScreen.DUA -> DuaScreen(
+                                state = state,
+                                labels = labels,
+                                onBack = viewModel::navigateBack,
+                                onNavigate = viewModel::navigateTo,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Floating Neumorphic Bottom Dock
+        val dockShape = RoundedCornerShape(tokens.cornerRadius)
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .neumorphicOuter(
+                    cornerRadius = tokens.cornerRadius,
+                    shadowDark = colors.shadowDark,
+                    shadowLight = colors.shadowLight,
+                    elevationDp = 8.dp,
+                    shadowDepth = tokens.shadowDepth,
+                )
+                .clip(dockShape)
+                .background(colors.dockColor, dockShape)
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DockTab(
+                    label = labels.home,
+                    isRtlScript = state.language.isRtl,
+                    selected = state.currentScreen == NoorScreen.HOME,
+                    onClick = { viewModel.navigateTo(NoorScreen.HOME) },
+                    testTag = "dock_home",
+                ) { tint ->
+                    Canvas(modifier = Modifier.size(22.dp)) {
+                        val s = size.width / 24f
+                        val p = Path().apply {
+                            moveTo(4f * s, 11f * s)
+                            lineTo(12f * s, 4f * s)
+                            lineTo(20f * s, 11f * s)
+                            lineTo(20f * s, 20f * s)
+                            lineTo(4f * s, 20f * s)
+                            close()
+                        }
+                        drawPath(p, color = tint, style = Stroke(1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
+                }
+                DockTab(
+                    label = labels.namaz,
+                    isRtlScript = state.language.isRtl,
+                    selected = state.currentScreen == NoorScreen.NAMAZ,
+                    onClick = { viewModel.navigateTo(NoorScreen.NAMAZ) },
+                    testTag = "dock_namaz",
+                ) { tint ->
+                    Canvas(modifier = Modifier.size(22.dp)) {
+                        val s = size.width / 24f
+                        val p = Path().apply {
+                            moveTo(4f * s, 20f * s)
+                            lineTo(4f * s, 11f * s)
+                            cubicTo(4f * s, 6.2f * s, 7.6f * s, 4f * s, 12f * s, 4f * s)
+                            cubicTo(16.4f * s, 4f * s, 20f * s, 6.2f * s, 20f * s, 11f * s)
+                            lineTo(20f * s, 20f * s)
+                            close()
+                        }
+                        drawPath(p, color = tint, style = Stroke(1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        drawLine(tint, Offset(12f * s, 2.2f * s), Offset(12f * s, 4.5f * s), strokeWidth = 1.8f * s, cap = StrokeCap.Round)
+                    }
+                }
+                DockTab(
+                    label = labels.quran,
+                    isRtlScript = state.language.isRtl,
+                    selected = state.currentScreen == NoorScreen.QURAN,
+                    onClick = { viewModel.navigateTo(NoorScreen.QURAN) },
+                    testTag = "dock_quran",
+                ) { tint ->
+                    Canvas(modifier = Modifier.size(22.dp)) {
+                        val s = size.width / 24f
+                        val p = Path().apply {
+                            moveTo(4f * s, 5f * s)
+                            quadraticTo(8f * s, 4f * s, 12f * s, 6f * s)
+                            quadraticTo(16f * s, 4f * s, 20f * s, 5f * s)
+                            lineTo(20f * s, 18f * s)
+                            quadraticTo(16f * s, 17f * s, 12f * s, 19f * s)
+                            quadraticTo(8f * s, 17f * s, 4f * s, 18f * s)
+                            close()
+                            moveTo(12f * s, 6f * s)
+                            lineTo(12f * s, 19f * s)
+                        }
+                        drawPath(p, color = tint, style = Stroke(1.8f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    }
+                }
+                DockTab(
+                    label = labels.qibla,
+                    isRtlScript = state.language.isRtl,
+                    selected = state.currentScreen == NoorScreen.QIBLA,
+                    onClick = { viewModel.navigateTo(NoorScreen.QIBLA) },
+                    testTag = "dock_qibla",
+                ) { tint ->
+                    Canvas(modifier = Modifier.size(22.dp)) {
+                        val s = size.width / 24f
+                        drawCircle(color = tint, radius = 9f * s, style = Stroke(1.8f * s))
+                        val diamond = Path().apply {
+                            moveTo(12f * s, 6f * s)
+                            lineTo(15f * s, 12f * s)
+                            lineTo(12f * s, 18f * s)
+                            lineTo(9f * s, 12f * s)
+                            close()
+                        }
+                        drawPath(diamond, color = tint, style = Stroke(1.6f * s, join = StrokeJoin.Round))
+                    }
+                }
+                DockTab(
+                    label = labels.more,
+                    isRtlScript = state.language.isRtl,
+                    selected = state.currentScreen == NoorScreen.MORE || state.currentScreen == NoorScreen.STUDIO,
+                    onClick = { viewModel.navigateTo(NoorScreen.MORE) },
+                    testTag = "dock_more",
+                ) { tint ->
+                    Canvas(modifier = Modifier.size(22.dp)) {
+                        val s = size.width / 24f
+                        val st = Stroke(1.8f * s)
+                        val r = CornerRadius(1.2f * s, 1.2f * s)
+                        val sz = Size(6f * s, 6f * s)
+                        drawRoundRect(tint, Offset(4f * s, 4f * s), sz, r, style = st)
+                        drawRoundRect(tint, Offset(14f * s, 4f * s), sz, r, style = st)
+                        drawRoundRect(tint, Offset(4f * s, 14f * s), sz, r, style = st)
+                        drawRoundRect(tint, Offset(14f * s, 14f * s), sz, r, style = st)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockTab(
+    label: String,
+    isRtlScript: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    icon: @Composable (Color) -> Unit,
+) {
+    val tokens = NoorThemeValues.tokens
+    val colors = tokens.colors
+    val shape = RoundedCornerShape(18.dp)
+    val tint = if (selected) colors.accColor else colors.inkColor
+
+    val tabBackground = if (selected) {
+        Modifier
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        colors.shadowDark.copy(alpha = 0.44f),
+                        colors.shadowLight.copy(alpha = 0.55f),
+                    ),
+                ),
+                shape,
+            )
+    } else {
+        Modifier
+            .neumorphicOuter(
+                cornerRadius = 18.dp,
+                shadowDark = colors.shadowDark,
+                shadowLight = colors.shadowLight,
+                elevationDp = 4.5.dp,
+                shadowDepth = tokens.shadowDepth,
+            )
+            .clip(shape)
+            .background(colors.cardColor, shape)
+    }
+
+    Box(
+        modifier = Modifier
+            .testTag(testTag)
+            .minimumInteractiveComponentSize()
+            .then(tabBackground)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = true),
+                onClick = onClick,
+            )
+            .size(width = 60.dp, height = 54.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            icon(tint)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = label,
+                fontFamily = if (isRtlScript) NastaliqFontFamily else NunitoFontFamily,
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+                color = tint,
+                maxLines = 1,
+            )
+        }
+    }
+}

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Noor-e-Islam</string>
+    <string name="cd_crescent_logo">Crescent moon and star emblem</string>
+    <string name="cd_prayer_progress">Next prayer progress ring</string>
+    <string name="cd_qibla_compass">Qibla compass dial</string>
+    <string name="cd_tasbeeh_button">Increment Tasbeeh counter</string>
+    <string name="cd_navigate_back">Go back</string>
+    <string name="cd_open_settings">Open settings</string>
+    <string name="cd_open_colour_studio">Open Colour Studio</string>
+    <string name="cd_open_library">Open Islamic Library</string>
+    <string name="developer_label">Developer:</string>
+    <string name="developer_name">IRFANRAZAALQADRI</string>
+    <string name="salam_arabic">السَّلَامُ عَلَيْكُمْ</string>
+    <string name="daily_reminder_arabic">فَاذْكُرُونِي أَذْكُرْكُمْ</string>
+    <string name="daily_reminder_translation">“Remember Me; I will remember you.” — Quran 2:152</string>
+    <string name="surah_fatihah_title">Surah Al-Fatihah</string>
+    <string name="daily_verse_bismillah">بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ</string>
+    <string name="daily_verse_translation">In the name of Allah, the Most Compassionate, the Most Merciful.</string>
+    <string name="daily_verse_ref">Surah Al-Fatihah · 1:1</string>
+    <string name="quran_disclaimer">578-page 16-line Quran PDF is bundled offline with verified Surah (114) and Parah (30) page indexes, Favorites, Bookmarks, and Notes. Optional translation.pdf and sirat_ul_jinan.pdf can be added to app/src/main/assets/.</string>
+    <string name="hadith_dua_disclaimer">Hadith, dua, and azkar need a verified source with grading, collection reference, and licence. None is fabricated here so nothing unverified is shown.</string>
+    <string name="namaz_disclaimer">Times are calculated live from your location with a standard astronomical formula. Compare with your local mosque timetable.</string>
+    <string name="hijri_disclaimer">Calculated dates (defaulting to India -1 day moon-sighting offset). Adjust in More → Hijri adjustment to match your local announcement.</string>
+    <string name="ramadan_disclaimer">Sehri ends at Fajr and Iftar is at Maghrib for your location and method. Confirm Ramadan dates with your local moon-sighting announcement.</string>
+    <string name="ramadan_daily_plan_title">Quran · Dua · Charity</string>
+    <string name="ramadan_daily_plan_desc">Build a simple daily worship routine during the month of mercy.</string>
+</resources>

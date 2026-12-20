@@ -1,0 +1,6 @@
+{
+  "name": "Noor-e-Islam",
+  "description": "Neumorphic Islamic companion app with prayer times, Hijri calendar, Ramadan countdown, Qibla compass, Tasbeeh counter, and Colour Studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
