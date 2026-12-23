@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,8 @@ import com.example.data.NoorUiState
 import com.example.domain.IslamicCalculations
 import com.example.domain.LiveLocation
 import com.example.domain.LiveLocationHelper
+import com.example.namaz.DigitalNamazBoard
+import com.example.namaz.NamazGuide
 import com.example.ui.AutoLocationTab
 import com.example.ui.components.NoorButton
 import com.example.ui.components.NoorCard
@@ -251,9 +254,10 @@ fun NamazScreen(
                 text = nextPrayer?.let {
                     IslamicCalculations.formatCountdownHMS(it.targetMillis - state.nowMillis)
                 } ?: "--:--:--",
-                fontFamily = NunitoFontFamily,
+                fontFamily = FontFamily.SansSerif,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 24.sp,
+                fontSize = 26.sp,
+                letterSpacing = 0.3.sp,
                 color = colors.ctColor,
                 style = TextStyle(fontFeatureSettings = "tnum"),
             )
@@ -264,6 +268,12 @@ fun NamazScreen(
             nextIndex = nextPrayer?.index ?: -1,
             emptyMessage = labels.setLocationPrompt,
             timeZone = activeTimeZone,
+        )
+
+        // Live Glowing Digital Mosque Namaz Timetable Board (placed in red-marked area)
+        DigitalNamazBoard(
+            state = state,
+            activeTimeZone = activeTimeZone,
         )
 
         // Calculation settings card (methods + madhhab + mosque adjustments)
@@ -712,6 +722,8 @@ fun NamazScreen(
                 }
             }
         }
+
+        NamazGuide()
     }
 }
 

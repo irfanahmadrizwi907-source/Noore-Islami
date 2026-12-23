@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -48,12 +49,15 @@ fun NoorEIslamTheme(
     isRtl: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val onPrimaryColor = bestForegroundFor(colors.acc)
+    val onSecondaryColor = bestForegroundFor(colors.gold)
+
     val colorScheme = if (colors.isDark) {
         darkColorScheme(
             primary = colors.accColor,
-            onPrimary = colors.bgColor,
+            onPrimary = onPrimaryColor,
             secondary = colors.goldColor,
-            onSecondary = colors.bgColor,
+            onSecondary = onSecondaryColor,
             tertiary = colors.caColor,
             background = colors.bgColor,
             onBackground = colors.inkColor,
@@ -66,9 +70,9 @@ fun NoorEIslamTheme(
     } else {
         lightColorScheme(
             primary = colors.accColor,
-            onPrimary = colors.bgColor,
+            onPrimary = onPrimaryColor,
             secondary = colors.goldColor,
-            onSecondary = colors.inkColor,
+            onSecondary = onSecondaryColor,
             tertiary = colors.caColor,
             background = colors.bgColor,
             onBackground = colors.inkColor,
@@ -106,4 +110,25 @@ fun NoorEIslamTheme(
             content = content,
         )
     }
+}
+
+private fun bestForegroundFor(hex: String): Color {
+    val bgLum = wcagRelativeLuminance(hex)
+    val darkInk = Color(0xFF1A221C)
+    val darkLum = wcagRelativeLuminance("#1a221c")
+    val contrastWithWhite = (1.0 + 0.05) / (bgLum + 0.05)
+    val contrastWithDark = (maxOf(bgLum, darkLum) + 0.05) / (minOf(bgLum, darkLum) + 0.05)
+    return if (contrastWithDark >= contrastWithWhite) darkInk else Color.White
+}
+
+private fun wcagRelativeLuminance(hex: String): Double {
+    val norm = normalizeHex(hex) ?: "#63846d"
+    fun linear(c: Int): Double {
+        val v = c / 255.0
+        return if (v <= 0.03928) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+    }
+    val r = linear(norm.substring(1, 3).toInt(16))
+    val g = linear(norm.substring(3, 5).toInt(16))
+    val b = linear(norm.substring(5, 7).toInt(16))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }

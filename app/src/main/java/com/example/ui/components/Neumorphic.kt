@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -37,7 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,10 +62,14 @@ import com.example.ui.theme.DefaultCrescentStar
 import com.example.ui.theme.NastaliqFontFamily
 import com.example.ui.theme.NoorThemeValues
 import com.example.ui.theme.NunitoFontFamily
+import com.example.ui.theme.drawNeuInnerBevels
+import com.example.ui.theme.drawNeuOuterShadows
+import com.example.ui.theme.neuInset
+import com.example.ui.theme.neuRaised
 
 /**
- * Draws layered soft outer shadows replicating CSS dual neumorphic box-shadow
- * on all Android API levels without clipping artifacts.
+ * Draws smooth GPU-native 3D Soft UI (neumorphic) dual cast shadows + crisp contact shadow
+ * without BlurMaskFilter/setShadowLayer stalls.
  */
 fun Modifier.neumorphicOuter(
     cornerRadius: Dp,
@@ -74,36 +80,82 @@ fun Modifier.neumorphicOuter(
 ): Modifier = drawBehind {
     val k = shadowDepth.coerceIn(0.25f, 2f)
     val offsetPx = (elevationDp * k).toPx()
-    val blurPx = (elevationDp * 2.15f * k).toPx()
-    val radiusPx = cornerRadius.toPx()
-    val layers = 7
-
-    // Light highlight (top-left)
-    for (i in layers downTo 1) {
-        val fraction = i.toFloat() / layers.toFloat()
-        val spread = blurPx * 0.55f * fraction
-        val alpha = (1f - fraction * 0.85f) * (shadowLight.alpha * 0.24f)
-        drawRoundRect(
-            color = shadowLight.copy(alpha = alpha),
-            topLeft = Offset(-offsetPx * 0.72f - spread, -offsetPx * 0.72f - spread),
-            size = Size(size.width + spread * 2f, size.height + spread * 2f),
-            cornerRadius = CornerRadius(radiusPx + spread * 0.65f, radiusPx + spread * 0.65f),
-        )
-    }
-
-    // Dark shadow (bottom-right)
-    for (i in layers downTo 1) {
-        val fraction = i.toFloat() / layers.toFloat()
-        val spread = blurPx * 0.55f * fraction
-        val alpha = (1f - fraction * 0.85f) * (shadowDark.alpha * 0.30f)
-        drawRoundRect(
-            color = shadowDark.copy(alpha = alpha),
-            topLeft = Offset(offsetPx * 0.75f - spread * 0.55f, offsetPx * 0.75f - spread * 0.55f),
-            size = Size(size.width + spread * 1.1f, size.height + spread * 1.1f),
-            cornerRadius = CornerRadius(radiusPx + spread * 0.65f, radiusPx + spread * 0.65f),
-        )
-    }
+    val blurPx = (elevationDp * 1.9f * k).toPx().coerceAtLeast(1f)
+    val radiusPx = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
+    drawNeuOuterShadows(
+        cornerRadiusPx = radiusPx,
+        lightColor = shadowLight,
+        darkColor = shadowDark,
+        offsetPx = offsetPx,
+        blurPx = blurPx,
+    )
 }
+
+/**
+ * Adds a subtle convex 3D diagonal shading overlay giving raised surfaces a soft pillowed dome feel.
+ */
+fun Modifier.neumorphicSurface3D(
+    baseColor: Color,
+    lightTint: Color,
+    darkTint: Color,
+    cornerRadius: Dp,
+): Modifier = background(
+    brush = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.0f to lerp(baseColor, lightTint, 0.72f),
+            0.48f to baseColor,
+            1.0f to lerp(baseColor, darkTint, 0.68f),
+        ),
+        start = Offset.Zero,
+        end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
+    ),
+    shape = RoundedCornerShape(cornerRadius),
+)
+
+/**
+ * Draws a directional 3D chamfered bevel border: lit on top-left, shaded on bottom-right.
+ */
+fun Modifier.neumorphicBevel(
+    cornerRadius: Dp,
+    highlightColor: Color,
+    shadowColor: Color,
+    strokeWidth: Dp = 1.15.dp,
+): Modifier = border(
+    width = strokeWidth,
+    brush = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.0f to highlightColor,
+            0.45f to highlightColor.copy(alpha = highlightColor.alpha * 0.16f),
+            0.55f to shadowColor.copy(alpha = shadowColor.alpha * 0.12f),
+            1.0f to shadowColor,
+        ),
+        start = Offset.Zero,
+        end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
+    ),
+    shape = RoundedCornerShape(cornerRadius),
+)
+
+/**
+ * Draws GPU-native carved/pressed-in 3D inner shadows without clipPath or BlurMaskFilter stalls.
+ */
+fun Modifier.neumorphicInset(
+    cornerRadius: Dp,
+    baseColor: Color,
+    shadowDark: Color,
+    shadowLight: Color,
+    depthDp: Dp = 4.dp,
+): Modifier = background(baseColor, RoundedCornerShape(cornerRadius))
+    .drawWithContent {
+        drawContent()
+        val radiusPx = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
+        val depthPx = depthDp.toPx().coerceAtLeast(1.5f)
+        drawNeuInnerBevels(
+            cornerRadiusPx = radiusPx,
+            lightColor = shadowLight,
+            darkColor = shadowDark,
+            depthPx = depthPx,
+        )
+    }
 
 @Composable
 fun NoorCard(
@@ -121,26 +173,31 @@ fun NoorCard(
 
     val cardModifier = if (inset) {
         modifier
-            .clip(shape)
-            .background(
-                brush = Brush.linearGradient(
-                    colors = listOf(colors.shadowDark.copy(alpha = 0.42f), colors.shadowLight.copy(alpha = 0.55f)),
-                ),
-                shape = shape,
+            .neuInset(
+                base = lerp(colors.bgColor, surfaceColor, 0.45f),
+                isDark = colors.isDark,
+                depth = tokens.shadowDepth,
+                corner = cornerRadius,
+                offset = 5.dp,
+                blur = 10.dp,
+                shadowLight = colors.shadowLight,
+                shadowDark = colors.shadowDark,
             )
+            .clip(shape)
             .padding(contentPadding)
     } else {
         modifier
-            .neumorphicOuter(
-                cornerRadius = cornerRadius,
-                shadowDark = colors.shadowDark,
+            .neuRaised(
+                base = surfaceColor,
+                isDark = colors.isDark,
+                depth = tokens.shadowDepth,
+                corner = cornerRadius,
+                offset = elevationDp.coerceIn(4.dp, 8.dp),
+                blur = (elevationDp * 2.1f).coerceIn(10.dp, 18.dp),
                 shadowLight = colors.shadowLight,
-                elevationDp = elevationDp,
-                shadowDepth = tokens.shadowDepth,
+                shadowDark = colors.shadowDark,
             )
             .clip(shape)
-            .background(surfaceColor, shape)
-            .border(width = 1.dp, color = colors.rimHighlightColor, shape = shape)
             .padding(contentPadding)
     }
 
@@ -158,29 +215,49 @@ fun NoorButton(
 ) {
     val tokens = NoorThemeValues.tokens
     val colors = tokens.colors
-    val shape = RoundedCornerShape(12.dp)
+    val radius = 14.dp
+    val shape = RoundedCornerShape(radius)
     val baseModifier = if (testTag != null) modifier.testTag(testTag) else modifier
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
 
-    val bgModifier = if (active) {
+    val bgModifier = if (active || pressed) {
         Modifier
+            .neuInset(
+                base = lerp(colors.bgColor, colors.accColor, if (colors.isDark) 0.16f else 0.10f),
+                isDark = colors.isDark,
+                depth = tokens.shadowDepth,
+                corner = radius,
+                offset = 4.dp,
+                blur = 8.dp,
+                shadowLight = colors.shadowLight,
+                shadowDark = colors.shadowDark,
+            )
             .clip(shape)
-            .background(
-                brush = Brush.linearGradient(
-                    colors = listOf(colors.shadowDark.copy(alpha = 0.44f), colors.shadowLight.copy(alpha = 0.55f)),
-                ),
-                shape = shape,
+            .then(
+                if (active) {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = colors.accColor.copy(alpha = if (colors.isDark) 0.50f else 0.34f),
+                        shape = shape,
+                    )
+                } else {
+                    Modifier
+                },
             )
     } else {
         Modifier
-            .neumorphicOuter(
-                cornerRadius = 12.dp,
-                shadowDark = colors.shadowDark,
+            .neuRaised(
+                base = colors.cardColor,
+                isDark = colors.isDark,
+                depth = tokens.shadowDepth,
+                corner = radius,
+                offset = 4.5.dp,
+                blur = 10.dp,
                 shadowLight = colors.shadowLight,
-                elevationDp = 3.5.dp,
-                shadowDepth = tokens.shadowDepth,
+                shadowDark = colors.shadowDark,
             )
             .clip(shape)
-            .background(colors.cardColor, shape)
     }
 
     Box(
@@ -188,7 +265,7 @@ fun NoorButton(
             .minimumInteractiveComponentSize()
             .then(bgModifier)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = ripple(bounded = true),
                 onClick = onClick,
             )
@@ -201,7 +278,7 @@ fun NoorButton(
             fontFamily = if (text.any { it.code in 0x0600..0x06FF }) NastaliqFontFamily else NunitoFontFamily,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 12.sp,
-            color = if (active) colors.accColor else colors.mutColor,
+            color = if (active) colors.accColor else colors.inkColor.copy(alpha = 0.82f),
             maxLines = 1,
         )
     }
@@ -215,23 +292,46 @@ fun NoorBackButton(
 ) {
     val tokens = NoorThemeValues.tokens
     val colors = tokens.colors
-    val shape = RoundedCornerShape(12.dp)
+    val radius = 14.dp
+    val shape = RoundedCornerShape(radius)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val surfaceModifier = if (pressed) {
+        Modifier
+            .neuInset(
+                base = colors.cardColor,
+                isDark = colors.isDark,
+                depth = tokens.shadowDepth,
+                corner = radius,
+                offset = 4.dp,
+                blur = 8.dp,
+                shadowLight = colors.shadowLight,
+                shadowDark = colors.shadowDark,
+            )
+            .clip(shape)
+    } else {
+        Modifier
+            .neuRaised(
+                base = colors.cardColor,
+                isDark = colors.isDark,
+                depth = tokens.shadowDepth,
+                corner = radius,
+                offset = 4.5.dp,
+                blur = 10.dp,
+                shadowLight = colors.shadowLight,
+                shadowDark = colors.shadowDark,
+            )
+            .clip(shape)
+    }
 
     Row(
         modifier = modifier
             .testTag("back_button")
             .minimumInteractiveComponentSize()
-            .neumorphicOuter(
-                cornerRadius = 12.dp,
-                shadowDark = colors.shadowDark,
-                shadowLight = colors.shadowLight,
-                elevationDp = 3.5.dp,
-                shadowDepth = tokens.shadowDepth,
-            )
-            .clip(shape)
-            .background(colors.cardColor, shape)
+            .then(surfaceModifier)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = ripple(bounded = true),
                 onClick = onClick,
             )
@@ -241,7 +341,7 @@ fun NoorBackButton(
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
             contentDescription = stringResource(R.string.cd_navigate_back),
-            tint = colors.mutColor,
+            tint = colors.inkColor.copy(alpha = 0.82f),
             modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(2.dp))
@@ -250,7 +350,7 @@ fun NoorBackButton(
             fontFamily = if (label.any { it.code in 0x0600..0x06FF }) NastaliqFontFamily else NunitoFontFamily,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 12.sp,
-            color = colors.mutColor,
+            color = colors.inkColor.copy(alpha = 0.82f),
         )
     }
 }
@@ -373,6 +473,17 @@ fun PrayerProgressRing(
             val strokePx = 10.dp.toPx()
             val inset = strokePx / 2f
             val arcSize = Size(size.width - strokePx, size.height - strokePx)
+            // Carved groove outer shadow lip
+            drawArc(
+                color = colors.shadowDark.copy(alpha = 0.28f),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset + 1.dp.toPx(), inset + 1.dp.toPx()),
+                size = arcSize,
+                style = Stroke(width = strokePx + 1.dp.toPx(), cap = StrokeCap.Round),
+            )
+            // Main recessed groove track
             drawArc(
                 color = colors.ringColor,
                 startAngle = 0f,
@@ -382,11 +493,27 @@ fun PrayerProgressRing(
                 size = arcSize,
                 style = Stroke(width = strokePx, cap = StrokeCap.Round),
             )
-            // HTML stroke-dashoffset draws the elapsed fraction from 12 o'clock clockwise
+            // Subtle inner highlight along bottom-right groove
+            drawArc(
+                color = colors.shadowLight.copy(alpha = 0.45f),
+                startAngle = 15f,
+                sweepAngle = 140f,
+                useCenter = false,
+                topLeft = Offset(inset - 0.8.dp.toPx(), inset - 0.8.dp.toPx()),
+                size = arcSize,
+                style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
+            )
+            // Elapsed progress arc with subtle 3D shading
             val sweep = 360f * (1f - animatedProgress)
             if (sweep > 0.5f) {
                 drawArc(
-                    color = colors.accColor,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            lerp(colors.accColor, Color.White, 0.22f),
+                            colors.accColor,
+                            lerp(colors.accColor, colors.shadowDark, 0.24f),
+                        ),
+                    ),
                     startAngle = -90f,
                     sweepAngle = sweep,
                     useCenter = false,
@@ -455,15 +582,21 @@ fun PrayerStripCard(
                         val itemModifier = if (isNext) {
                             Modifier
                                 .weight(1f)
+                                .neuInset(
+                                    base = lerp(colors.bgColor, colors.accColor, if (colors.isDark) 0.16f else 0.10f),
+                                    isDark = colors.isDark,
+                                    depth = NoorThemeValues.tokens.shadowDepth,
+                                    corner = 16.dp,
+                                    offset = 3.5.dp,
+                                    blur = 7.dp,
+                                    shadowLight = colors.shadowLight,
+                                    shadowDark = colors.shadowDark,
+                                )
                                 .clip(shape)
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            colors.shadowDark.copy(alpha = 0.36f),
-                                            colors.shadowLight.copy(alpha = 0.50f),
-                                        ),
-                                    ),
-                                    shape,
+                                .border(
+                                    width = 0.8.dp,
+                                    color = colors.accColor.copy(alpha = 0.30f),
+                                    shape = shape,
                                 )
                                 .padding(vertical = 8.dp, horizontal = 2.dp)
                         } else {
@@ -492,14 +625,27 @@ fun PrayerStripCard(
                                 color = accentOrMut,
                                 maxLines = 1,
                             )
+                            val (pDigits, pPeriod) = IslamicCalculations.formatTime12HParts(prayer.timeMillis, timeZone)
                             Text(
-                                text = IslamicCalculations.formatTimeHM(prayer.timeMillis, timeZone),
+                                text = pDigits,
                                 fontFamily = NunitoFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 12.sp,
+                                fontSize = 12.5.sp,
+                                lineHeight = 14.sp,
                                 color = accentOrInk,
                                 maxLines = 1,
                             )
+                            if (pPeriod.isNotEmpty()) {
+                                Text(
+                                    text = pPeriod,
+                                    fontFamily = NunitoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 8.5.sp,
+                                    lineHeight = 10.sp,
+                                    color = accentOrMut,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }

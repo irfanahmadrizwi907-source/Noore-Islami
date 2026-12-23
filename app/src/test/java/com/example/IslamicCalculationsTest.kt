@@ -336,6 +336,30 @@ class IslamicCalculationsTest {
         assertTrue(!NoorColors().isDark)
         val nightEmerald = NoorPresets.first { it.name == "Night Emerald" }
         assertTrue(nightEmerald.colors.isDark)
+        val aquaPulse = NoorPresets.first { it.name == "Aqua Pulse" }
+        assertTrue(!aquaPulse.colors.isDark)
+        val auroraPastel = NoorPresets.first { it.name == "Aurora Pastel" }
+        assertTrue(!auroraPastel.colors.isDark)
+        val midnightDusk = NoorPresets.first { it.name == "Midnight Dusk" }
+        assertTrue(midnightDusk.colors.isDark)
+        val sunsetCosmic = NoorPresets.first { it.name == "Sunset Cosmic" }
+        assertTrue(sunsetCosmic.colors.isDark)
+        assertTrue(!NoorPresets.first { it.name == "Linen Sage" }.colors.isDark)
+        assertTrue(!NoorPresets.first { it.name == "Cloud Periwinkle" }.colors.isDark)
+        assertTrue(!NoorPresets.first { it.name == "Cloud Blush" }.colors.isDark)
+        assertTrue(!NoorPresets.first { it.name == "Mint Amber" }.colors.isDark)
+        assertTrue(!NoorPresets.first { it.name == "Amber Sky" }.colors.isDark)
+        assertEquals(7, com.example.ui.theme.NoorMulticolorPalettes.size)
+        assertEquals(30, com.example.ui.theme.NoorMulticolorPalettes.sumOf { it.swatches.size })
+        assertEquals(10, com.example.ui.theme.NoorSoftUiThemes.size)
+        com.example.ui.theme.NoorSoftUiThemes.forEach { pair ->
+            assertTrue("${pair.name} light must not be dark", !pair.light.colors.isDark)
+            assertTrue("${pair.name} dark must be dark", pair.dark.colors.isDark)
+            assertTrue(pair.light.colors.shadowLightHex != null && pair.light.colors.shadowDarkHex != null)
+            assertTrue(pair.dark.colors.shadowLightHex != null && pair.dark.colors.shadowDarkHex != null)
+            assertEquals(pair.dark.colors, com.example.ui.theme.pairedDayNightVariant(pair.light.colors))
+            assertEquals(pair.light.colors, com.example.ui.theme.pairedDayNightVariant(pair.dark.colors))
+        }
     }
 
     @Test
@@ -394,5 +418,27 @@ class IslamicCalculationsTest {
         assertEquals(31, jan2027.size)
         assertTrue(jan2027.first { it.gregorianDay == 26 }.events.any { it.titleEn.contains("Republic Day") })
         assertTrue(jan2027.all { it.hijriYear >= 1448 })
+    }
+
+    @Test
+    fun tasbeehZikrPresetsAnd3dModels_completeAndValid() {
+        assertEquals(18, com.example.data.DhikrPreset.entries.size)
+        assertTrue(com.example.data.DhikrPreset.entries.all { it.arabic.isNotBlank() && it.labelEn.isNotBlank() })
+        assertEquals(26, com.example.data.TasbeehCounterModel.ALL_MODELS.size)
+        assertEquals(4, com.example.data.TasbeehModelFamily.entries.size)
+        com.example.data.TasbeehModelFamily.entries.forEach { family ->
+            assertTrue(
+                "Family $family must have at least 1 finish",
+                com.example.data.TasbeehCounterModel.byFamily(family).isNotEmpty(),
+            )
+        }
+        assertEquals(1, com.example.data.TasbeehCounterModel.byFamily(com.example.data.TasbeehModelFamily.WOOD_BRASS).size)
+        assertEquals(10, com.example.data.TasbeehCounterModel.byFamily(com.example.data.TasbeehModelFamily.CLASSIC_GLOSSY).size)
+        assertEquals(10, com.example.data.TasbeehCounterModel.byFamily(com.example.data.TasbeehModelFamily.CRYSTAL_JEWEL).size)
+        assertEquals(5, com.example.data.TasbeehCounterModel.byFamily(com.example.data.TasbeehModelFamily.TASBIH_WAND).size)
+        assertEquals(35, com.example.data.DuroodShareefCollection.ALL.size)
+        assertEquals(4, com.example.data.DuroodCategory.entries.size)
+        assertTrue(com.example.data.DuroodShareefCollection.ALL.all { it.arabic.isNotBlank() && it.title.isNotBlank() })
+        assertNotNull(com.example.data.DuroodShareefCollection.fromId("durood_10"))
     }
 }

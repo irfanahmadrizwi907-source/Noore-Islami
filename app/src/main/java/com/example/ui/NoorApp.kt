@@ -13,8 +13,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +59,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -70,19 +73,26 @@ import com.example.data.NoorScreen
 import com.example.data.NoorUiState
 import com.example.data.stringsFor
 import com.example.domain.LiveLocationHelper
+import com.example.ui.components.neumorphicBevel
+import com.example.ui.components.neumorphicInset
 import com.example.ui.components.neumorphicOuter
+import com.example.ui.components.neumorphicSurface3D
 import com.example.ui.screens.ColourStudioScreen
 import com.example.ui.screens.DuaScreen
 import com.example.ui.screens.HijriCalendarScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MoreScreen
 import com.example.ui.screens.NamazScreen
+import com.example.ui.screens.NoorInfoScreen
 import com.example.ui.screens.QiblaScreen
 import com.example.ui.screens.RamadanScreen
 import com.example.ui.screens.TasbeehScreen
+import com.example.ui.screens.WatchDialsScreen
 import com.example.ui.theme.NastaliqFontFamily
 import com.example.ui.theme.NoorThemeValues
 import com.example.ui.theme.NunitoFontFamily
+import com.example.ui.theme.neuInset
+import com.example.ui.theme.neuRaised
 
 @Composable
 fun NoorApp(
@@ -214,7 +224,7 @@ fun NoorApp(
                             state = state,
                             labels = labels,
                             onNavigate = viewModel::navigateTo,
-                            onToggleClockFormat = viewModel::toggleClockFormat,
+                            onToggleDayNight = viewModel::toggleDayNight,
                             onAddAudioTracks = viewModel::addAudioTracks,
                             onTogglePlayPause = viewModel::togglePlayPause,
                             onSkipPrevTrack = viewModel::skipPrevTrack,
@@ -249,9 +259,11 @@ fun NoorApp(
                     modifier = Modifier
                         .fillMaxSize()
                         .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(bottom = 98.dp)
                         .verticalScroll(scrollState)
                         .padding(horizontal = 16.dp)
-                        .padding(top = 14.dp, bottom = 128.dp),
+                        .padding(top = 14.dp, bottom = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
@@ -329,12 +341,32 @@ fun NoorApp(
                                 onReset = viewModel::resetTasbeeh,
                                 onSelectTarget = viewModel::setTasbeehTarget,
                                 onSelectDhikr = viewModel::selectDhikr,
+                                onSelectDurood = viewModel::selectDurood,
+                                onSelectModel = viewModel::selectTasbeehModel,
                             )
                             NoorScreen.DUA -> DuaScreen(
                                 state = state,
                                 labels = labels,
                                 onBack = viewModel::navigateBack,
                                 onNavigate = viewModel::navigateTo,
+                            )
+                            NoorScreen.WATCH_DIALS -> WatchDialsScreen(
+                                state = state,
+                                labels = labels,
+                                onSelectDial = viewModel::selectWatchDial,
+                                onUpdateCustomDialName = viewModel::updateCustomDialName,
+                                onUpdateCustomDialTopLabel = viewModel::updateCustomDialTopLabel,
+                                onUpdateCustomDialFont = viewModel::updateCustomDialFont,
+                                onPickCustomDialImage = viewModel::saveCustomDialImage,
+                                onResetCustomDialImage = viewModel::resetCustomDialImage,
+                                onToggleBezelCrown = viewModel::toggleWatchBezelCrown,
+                                onToggleGlass = viewModel::toggleWatchGlass,
+                                onToggleMarkers = viewModel::toggleWatchMarkers,
+                                onBack = viewModel::navigateBack,
+                            )
+                            NoorScreen.INFO -> NoorInfoScreen(
+                                labels = labels,
+                                onBack = viewModel::navigateBack,
                             )
                         }
                     }
@@ -351,15 +383,17 @@ fun NoorApp(
                 .padding(horizontal = 16.dp, vertical = 14.dp)
                 .fillMaxWidth()
                 .widthIn(max = 460.dp)
-                .neumorphicOuter(
-                    cornerRadius = tokens.cornerRadius,
-                    shadowDark = colors.shadowDark,
+                .neuRaised(
+                    base = colors.dockColor,
+                    isDark = colors.isDark,
+                    depth = tokens.shadowDepth,
+                    corner = tokens.cornerRadius,
+                    offset = 7.dp,
+                    blur = 16.dp,
                     shadowLight = colors.shadowLight,
-                    elevationDp = 8.dp,
-                    shadowDepth = tokens.shadowDepth,
+                    shadowDark = colors.shadowDark,
                 )
                 .clip(dockShape)
-                .background(colors.dockColor, dockShape)
                 .padding(horizontal = 8.dp, vertical = 10.dp),
         ) {
             Row(
@@ -454,7 +488,7 @@ fun NoorApp(
                 DockTab(
                     label = labels.more,
                     isRtlScript = state.language.isRtl,
-                    selected = state.currentScreen == NoorScreen.MORE || state.currentScreen == NoorScreen.STUDIO,
+                    selected = state.currentScreen == NoorScreen.MORE || state.currentScreen == NoorScreen.STUDIO || state.currentScreen == NoorScreen.INFO,
                     onClick = { viewModel.navigateTo(NoorScreen.MORE) },
                     testTag = "dock_more",
                 ) { tint ->
@@ -487,30 +521,46 @@ private fun DockTab(
     val colors = tokens.colors
     val shape = RoundedCornerShape(18.dp)
     val tint = if (selected) colors.accColor else colors.inkColor
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
 
-    val tabBackground = if (selected) {
+    val tabBackground = if (selected || pressed) {
         Modifier
+            .neuInset(
+                base = lerp(colors.dockColor, colors.accColor, if (colors.isDark) 0.14f else 0.08f),
+                isDark = colors.isDark,
+                depth = tokens.shadowDepth,
+                corner = 18.dp,
+                offset = 4.dp,
+                blur = 9.dp,
+                shadowLight = colors.shadowLight,
+                shadowDark = colors.shadowDark,
+            )
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        colors.shadowDark.copy(alpha = 0.44f),
-                        colors.shadowLight.copy(alpha = 0.55f),
-                    ),
-                ),
-                shape,
+            .then(
+                if (selected) {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = colors.accColor.copy(alpha = if (colors.isDark) 0.45f else 0.28f),
+                        shape = shape,
+                    )
+                } else {
+                    Modifier
+                },
             )
     } else {
         Modifier
-            .neumorphicOuter(
-                cornerRadius = 18.dp,
-                shadowDark = colors.shadowDark,
+            .neuRaised(
+                base = colors.cardColor,
+                isDark = colors.isDark,
+                depth = tokens.shadowDepth,
+                corner = 18.dp,
+                offset = 4.5.dp,
+                blur = 10.dp,
                 shadowLight = colors.shadowLight,
-                elevationDp = 4.5.dp,
-                shadowDepth = tokens.shadowDepth,
+                shadowDark = colors.shadowDark,
             )
             .clip(shape)
-            .background(colors.cardColor, shape)
     }
 
     Box(
@@ -519,7 +569,7 @@ private fun DockTab(
             .minimumInteractiveComponentSize()
             .then(tabBackground)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = ripple(bounded = true),
                 onClick = onClick,
             )

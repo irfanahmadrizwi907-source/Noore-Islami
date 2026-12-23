@@ -8,7 +8,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.azaan.AzaanScheduler
 import com.example.ui.NoorApp
@@ -17,17 +16,24 @@ import com.example.ui.theme.NoorEIslamTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: NoorViewModel by viewModels()
+    private var appliedIsDark: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AzaanScheduler.rescheduleFromSaved(this)
-        enableEdgeToEdge()
+        val initialStyle = SystemBarStyle.light(
+            android.graphics.Color.TRANSPARENT,
+            android.graphics.Color.TRANSPARENT,
+        )
+        enableEdgeToEdge(statusBarStyle = initialStyle, navigationBarStyle = initialStyle)
+        appliedIsDark = false
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             val isDark = state.colors.isDark
-            val bgArgb = state.colors.bgColor.toArgb()
 
-            LaunchedEffect(isDark, bgArgb) {
+            LaunchedEffect(isDark) {
+                if (isDark == appliedIsDark) return@LaunchedEffect
+                appliedIsDark = isDark
                 val style = if (isDark) {
                     SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                 } else {

@@ -3,10 +3,14 @@ package com.example.ui
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.ExifInterface
 import android.location.Location
 import android.location.LocationListener
 import android.media.AudioAttributes
@@ -26,13 +30,16 @@ import com.example.data.AppLanguage
 import com.example.data.AsrMethod
 import com.example.data.AudioTrackItem
 import com.example.data.CalcMethod
+import com.example.data.CustomDialFont
 import com.example.data.DhikrPreset
+import com.example.data.DuroodShareefCollection
 import com.example.data.LocationSource
 import com.example.data.ManualCity
 import com.example.data.NoorPreferencesRepository
 import com.example.data.NoorScreen
 import com.example.data.NoorUiState
 import com.example.data.PrayerOffsets
+import com.example.data.TasbeehCounterModel
 import com.example.domain.CachedPrayerTimetable
 import com.example.domain.IslamicCalculations
 import com.example.domain.LiveLocation
@@ -40,8 +47,13 @@ import com.example.domain.LiveLocationHelper
 import com.example.domain.LiveLocationResult
 import com.example.domain.LiveLocationTimeZone
 import com.example.domain.VerifiedLocationResult
+import com.example.data.CUSTOM_DIAL_IMAGE_FILENAME
+import com.example.data.WatchDial
 import com.example.ui.theme.NoorColors
 import com.example.ui.theme.NoorPreset
+import com.example.ui.theme.NoorPresets
+import com.example.ui.theme.pairedDayNightVariant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +62,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 import java.util.TimeZone
 
 class NoorViewModel(application: Application) : AndroidViewModel(application), SensorEventListener {
@@ -72,7 +87,14 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
     private var activeLocationCancelSignal: CancellationSignal? = null
     private var activeLocationJob: Job? = null
     private var locationUpdatesRegistered = false
+    private var lastLightColors: NoorColors = NoorColors()
     private val rawCoordPattern = Regex("""^-?\d+\.\d+,\s*-?\d+\.\d+$""")
+    private var pendingTasbeehCount: Int? = null
+    private var pendingTasbeehTarget: Int? = null
+    private var pendingDhikr: DhikrPreset? = null
+    private var hasPendingDuroodOverride: Boolean = false
+    private var pendingDuroodId: String? = null
+    private var pendingTasbeehModelId: String? = null
 
     private val movementLocationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
@@ -135,6 +157,57 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
                         }
                     }
 
+                    if (!prefs.colors.isDark) {
+                        lastLightColors = prefs.colors
+                    }
+                    val resolvedCount = pendingTasbeehCount?.let { pending ->
+                        if (prefs.tasbeehCount == pending) {
+                            pendingTasbeehCount = null
+                            prefs.tasbeehCount
+                        } else {
+                            current.tasbeehCount
+                        }
+                    } ?: prefs.tasbeehCount
+
+                    val resolvedTarget = pendingTasbeehTarget?.let { pending ->
+                        if (prefs.tasbeehTarget == pending) {
+                            pendingTasbeehTarget = null
+                            prefs.tasbeehTarget
+                        } else {
+                            current.tasbeehTarget
+                        }
+                    } ?: prefs.tasbeehTarget
+
+                    val resolvedDhikr = pendingDhikr?.let { pending ->
+                        if (prefs.selectedDhikr == pending) {
+                            pendingDhikr = null
+                            prefs.selectedDhikr
+                        } else {
+                            current.selectedDhikr
+                        }
+                    } ?: prefs.selectedDhikr
+
+                    val resolvedDuroodId = if (hasPendingDuroodOverride) {
+                        if (prefs.selectedDuroodId == pendingDuroodId) {
+                            hasPendingDuroodOverride = false
+                            pendingDuroodId = null
+                            prefs.selectedDuroodId
+                        } else {
+                            current.selectedDuroodId
+                        }
+                    } else {
+                        prefs.selectedDuroodId
+                    }
+
+                    val resolvedModelId = pendingTasbeehModelId?.let { pending ->
+                        if (prefs.tasbeehModelId == pending) {
+                            pendingTasbeehModelId = null
+                            prefs.tasbeehModelId
+                        } else {
+                            current.tasbeehModelId
+                        }
+                    } ?: prefs.tasbeehModelId
+
                     val updated = current.copy(
                         colors = prefs.colors,
                         shadowDepth = prefs.shadowDepth,
@@ -155,10 +228,21 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
                         asrMethod = prefs.asrMethod,
                         prayerOffsets = prefs.prayerOffsets,
                         cachedTimetable = usableCache,
-                        tasbeehCount = prefs.tasbeehCount,
-                        tasbeehTarget = prefs.tasbeehTarget,
-                        selectedDhikr = prefs.selectedDhikr,
+                        tasbeehCount = resolvedCount,
+                        tasbeehTarget = resolvedTarget,
+                        selectedDhikr = resolvedDhikr,
+                        selectedDuroodId = resolvedDuroodId,
+                        tasbeehModelId = resolvedModelId,
                         lastReadAyah = prefs.lastReadAyah,
+                        selectedWatchDialId = prefs.selectedWatchDialId,
+                        customDialName = prefs.customDialName,
+                        customDialTopLabel = prefs.customDialTopLabel,
+                        customDialFontId = prefs.customDialFontId,
+                        customDialImagePath = prefs.customDialImagePath,
+                        customDialImageVersion = prefs.customDialImageVersion,
+                        watchShowBezelCrown = prefs.watchShowBezelCrown,
+                        watchShowGlass = prefs.watchShowGlass,
+                        watchShowMarkers = prefs.watchShowMarkers,
                     )
                     reconcileTimetableState(updated, now, tz, currentDateKey, persistIfRecomputed = true)
                 }
@@ -326,7 +410,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
             backStack.removeLast()
         } else {
             when (_uiState.value.currentScreen) {
-                NoorScreen.STUDIO, NoorScreen.DUA, NoorScreen.TASBEEH -> NoorScreen.MORE
+                NoorScreen.STUDIO, NoorScreen.DUA, NoorScreen.TASBEEH, NoorScreen.INFO -> NoorScreen.MORE
                 else -> NoorScreen.HOME
             }
         }
@@ -343,6 +427,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
         _uiState.update { it.copy(volume = clamped) }
         val v = clamped / 100f
         runCatching { mediaPlayer?.setVolume(v, v) }
+        runCatching { AzaanScheduler.saveVolume(getApplication<Application>(), v) }
         viewModelScope.launch { repository.saveVolume(clamped) }
     }
 
@@ -350,6 +435,149 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
         val next = !_uiState.value.is24HourFormat
         _uiState.update { it.copy(is24HourFormat = next) }
         viewModelScope.launch { repository.saveClockFormat(next) }
+    }
+
+    fun selectWatchDial(dialId: String) {
+        _uiState.update { it.copy(selectedWatchDialId = dialId) }
+        viewModelScope.launch { repository.saveWatchDial(dialId) }
+    }
+
+    fun toggleWatchBezelCrown() {
+        val next = !_uiState.value.watchShowBezelCrown
+        _uiState.update { it.copy(watchShowBezelCrown = next) }
+        viewModelScope.launch { repository.saveWatchShowBezelCrown(next) }
+    }
+
+    fun toggleWatchGlass() {
+        val next = !_uiState.value.watchShowGlass
+        _uiState.update { it.copy(watchShowGlass = next) }
+        viewModelScope.launch { repository.saveWatchShowGlass(next) }
+    }
+
+    fun toggleWatchMarkers() {
+        val next = !_uiState.value.watchShowMarkers
+        _uiState.update { it.copy(watchShowMarkers = next) }
+        viewModelScope.launch { repository.saveWatchShowMarkers(next) }
+    }
+
+    fun updateCustomDialName(name: String) {
+        val trimmed = name.take(28)
+        _uiState.update { it.copy(customDialName = trimmed) }
+        viewModelScope.launch { repository.saveCustomDialName(trimmed) }
+    }
+
+    fun updateCustomDialTopLabel(label: String) {
+        val trimmed = label.take(22)
+        _uiState.update { it.copy(customDialTopLabel = trimmed) }
+        viewModelScope.launch { repository.saveCustomDialTopLabel(trimmed) }
+    }
+
+    fun updateCustomDialFont(fontId: String) {
+        val safeId = CustomDialFont.fromId(fontId).id
+        _uiState.update { it.copy(customDialFontId = safeId) }
+        viewModelScope.launch { repository.saveCustomDialFontId(safeId) }
+    }
+
+    fun saveCustomDialImage(uri: Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val savedPath = withContext(Dispatchers.IO) {
+                runCatching {
+                    val resolver = app.contentResolver
+                    val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    resolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, boundsOpts)
+                    }
+                    val maxDim = 512
+                    var sampleSize = 1
+                    val srcMax = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
+                    while (srcMax / sampleSize > maxDim * 2) {
+                        sampleSize *= 2
+                    }
+                    val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                    val decoded = resolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, decodeOpts)
+                    } ?: return@runCatching null
+
+                    val orientation = runCatching {
+                        resolver.openInputStream(uri)?.use { stream ->
+                            ExifInterface(stream).getAttributeInt(
+                                ExifInterface.TAG_ORIENTATION,
+                                ExifInterface.ORIENTATION_NORMAL,
+                            )
+                        } ?: ExifInterface.ORIENTATION_NORMAL
+                    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+                    val rotated = applyExifRotation(decoded, orientation)
+                    val scaled = scaleBitmapDown(rotated, maxDim)
+                    val outFile = File(app.filesDir, CUSTOM_DIAL_IMAGE_FILENAME)
+                    FileOutputStream(outFile).use { fos ->
+                        scaled.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+                    }
+                    if (scaled !== rotated) scaled.recycle()
+                    if (rotated !== decoded) rotated.recycle()
+                    decoded.recycle()
+                    outFile.absolutePath
+                }.getOrNull()
+            } ?: return@launch
+
+            val version = System.currentTimeMillis()
+            _uiState.update {
+                it.copy(
+                    selectedWatchDialId = WatchDial.CUSTOM_PHOTO_NAME.id,
+                    customDialImagePath = savedPath,
+                    customDialImageVersion = version,
+                )
+            }
+            repository.saveWatchDial(WatchDial.CUSTOM_PHOTO_NAME.id)
+            repository.saveCustomDialImage(savedPath, version)
+        }
+    }
+
+    fun resetCustomDialImage() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val outFile = File(app.filesDir, CUSTOM_DIAL_IMAGE_FILENAME)
+                    if (outFile.exists()) outFile.delete()
+                }
+            }
+            val version = System.currentTimeMillis()
+            _uiState.update {
+                it.copy(
+                    customDialImagePath = null,
+                    customDialImageVersion = version,
+                )
+            }
+            repository.saveCustomDialImage(null, version)
+        }
+    }
+
+    private fun applyExifRotation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val angle = when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> return bitmap
+        }
+        val matrix = Matrix().apply { postRotate(angle) }
+        return runCatching {
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        }.getOrDefault(bitmap)
+    }
+
+    private fun scaleBitmapDown(bitmap: Bitmap, maxDim: Int): Bitmap {
+        val w = bitmap.width
+        val h = bitmap.height
+        val longest = maxOf(w, h)
+        if (longest <= maxDim) return bitmap
+        val ratio = maxDim.toFloat() / longest.toFloat()
+        val targetW = (w * ratio).toInt().coerceAtLeast(1)
+        val targetH = (h * ratio).toInt().coerceAtLeast(1)
+        return runCatching {
+            Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+        }.getOrDefault(bitmap)
     }
 
     fun addAudioTracks(uris: List<Uri>) {
@@ -891,12 +1119,36 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
     }
 
     fun applyPreset(preset: NoorPreset) {
+        if (!preset.colors.isDark) {
+            lastLightColors = preset.colors
+        }
         _uiState.update { it.copy(colors = preset.colors) }
         viewModelScope.launch { repository.saveColors(preset.colors) }
     }
 
+    fun toggleDayNight() {
+        val current = _uiState.value.colors
+        val paired = pairedDayNightVariant(current)
+        val target = when {
+            paired != null -> {
+                if (!current.isDark) lastLightColors = current
+                paired
+            }
+            current.isDark -> if (!lastLightColors.isDark) lastLightColors else NoorColors()
+            else -> {
+                lastLightColors = current
+                NoorPresets.firstOrNull { it.colors.isDark }?.colors ?: current
+            }
+        }
+        _uiState.update { it.copy(colors = target) }
+        viewModelScope.launch { repository.saveColors(target) }
+    }
+
     fun updateColorSlot(key: String, hex: String) {
         val updated = _uiState.value.colors.withValue(key, hex)
+        if (!updated.isDark) {
+            lastLightColors = updated
+        }
         _uiState.update { it.copy(colors = updated) }
         viewModelScope.launch { repository.saveColorSlot(key, updated.valueOf(key)) }
     }
@@ -927,6 +1179,8 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
     fun incrementTasbeeh() {
         val current = _uiState.value
         val nextCount = if (current.tasbeehCount + 1 > current.tasbeehTarget) 1 else current.tasbeehCount + 1
+        pendingTasbeehCount = nextCount
+        pendingTasbeehTarget = current.tasbeehTarget
         _uiState.update { it.copy(tasbeehCount = nextCount) }
         triggerTasbeehHaptic(completedTarget = nextCount == current.tasbeehTarget)
         viewModelScope.launch { repository.saveTasbeeh(nextCount, current.tasbeehTarget) }
@@ -934,18 +1188,41 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
 
     fun resetTasbeeh() {
         val target = _uiState.value.tasbeehTarget
+        pendingTasbeehCount = 0
+        pendingTasbeehTarget = target
         _uiState.update { it.copy(tasbeehCount = 0) }
         viewModelScope.launch { repository.saveTasbeeh(0, target) }
     }
 
     fun setTasbeehTarget(target: Int) {
-        _uiState.update { it.copy(tasbeehTarget = target, tasbeehCount = 0) }
-        viewModelScope.launch { repository.saveTasbeeh(0, target) }
+        val safeTarget = target.coerceIn(1, 99_999)
+        pendingTasbeehCount = 0
+        pendingTasbeehTarget = safeTarget
+        _uiState.update { it.copy(tasbeehTarget = safeTarget, tasbeehCount = 0) }
+        viewModelScope.launch { repository.saveTasbeeh(0, safeTarget) }
     }
 
     fun selectDhikr(dhikr: DhikrPreset) {
-        _uiState.update { it.copy(selectedDhikr = dhikr) }
+        pendingDhikr = dhikr
+        hasPendingDuroodOverride = true
+        pendingDuroodId = null
+        _uiState.update { it.copy(selectedDhikr = dhikr, selectedDuroodId = null) }
         viewModelScope.launch { repository.saveSelectedDhikr(dhikr) }
+    }
+
+    fun selectDurood(duroodId: String) {
+        val item = DuroodShareefCollection.fromId(duroodId) ?: return
+        hasPendingDuroodOverride = true
+        pendingDuroodId = item.id
+        _uiState.update { it.copy(selectedDuroodId = item.id) }
+        viewModelScope.launch { repository.saveSelectedDuroodId(item.id) }
+    }
+
+    fun selectTasbeehModel(modelId: String) {
+        val safeId = TasbeehCounterModel.fromId(modelId).id
+        pendingTasbeehModelId = safeId
+        _uiState.update { it.copy(tasbeehModelId = safeId) }
+        viewModelScope.launch { repository.saveTasbeehModelId(safeId) }
     }
 
     fun selectLastReadAyah(ayah: Int) {

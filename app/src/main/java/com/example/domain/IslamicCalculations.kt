@@ -591,8 +591,25 @@ object IslamicCalculations {
 
     fun formatTimeHM(millis: Long?, timeZone: TimeZone = TimeZone.getDefault()): String {
         if (millis == null) return "—"
-        val fmt = SimpleDateFormat("HH:mm", Locale.US).apply { this.timeZone = timeZone }
+        val fmt = SimpleDateFormat("h:mm a", Locale.US).apply { this.timeZone = timeZone }
         return fmt.format(millis)
+    }
+
+    /**
+     * Returns 12-hour time split into digits (e.g. "5:48") and period ("AM" / "PM")
+     * for compact 5-column prayer strips where wrapping must be avoided.
+     */
+    fun formatTime12HParts(
+        millis: Long?,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): Pair<String, String> {
+        if (millis == null) return "—" to ""
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = millis }
+        val h12Raw = cal.get(Calendar.HOUR)
+        val h12 = if (h12Raw == 0) 12 else h12Raw
+        val min = String.format(Locale.US, "%02d", cal.get(Calendar.MINUTE))
+        val period = if (cal.get(Calendar.AM_PM) == Calendar.AM) "AM" else "PM"
+        return "$h12:$min" to period
     }
 
     /**
@@ -625,21 +642,16 @@ object IslamicCalculations {
 
     fun formatClockParts(
         millis: Long,
-        is24Hour: Boolean,
+        @Suppress("UNUSED_PARAMETER") is24Hour: Boolean = false,
         timeZone: TimeZone = TimeZone.getDefault(),
-    ): Triple<String, String, String?> {
+    ): Triple<String, String, String> {
         val cal = Calendar.getInstance(timeZone).apply { timeInMillis = millis }
         val min = String.format(Locale.US, "%02d", cal.get(Calendar.MINUTE))
-        return if (is24Hour) {
-            val hour = String.format(Locale.US, "%02d", cal.get(Calendar.HOUR_OF_DAY))
-            Triple(hour, min, null)
-        } else {
-            val h12Raw = cal.get(Calendar.HOUR)
-            val h12 = if (h12Raw == 0) 12 else h12Raw
-            val hour = String.format(Locale.US, "%02d", h12)
-            val period = if (cal.get(Calendar.AM_PM) == Calendar.AM) "AM" else "PM"
-            Triple(hour, min, period)
-        }
+        val h12Raw = cal.get(Calendar.HOUR)
+        val h12 = if (h12Raw == 0) 12 else h12Raw
+        val hour = String.format(Locale.US, "%02d", h12)
+        val period = if (cal.get(Calendar.AM_PM) == Calendar.AM) "AM" else "PM"
+        return Triple(hour, min, period)
     }
 
     fun yearRemainingPercent(millis: Long, timeZone: TimeZone = TimeZone.getDefault()): Int {

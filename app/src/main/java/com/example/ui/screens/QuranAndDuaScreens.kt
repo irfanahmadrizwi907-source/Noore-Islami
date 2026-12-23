@@ -520,6 +520,11 @@ fun DuaScreen(
             )
         }
 
+        // Authentic Hadith Library (Hissa 1, Hissa 2, and Aqsam-e-Hadees with full viewer)
+        com.example.ui.components.HadithLibrarySection(
+            modifier = Modifier.fillMaxWidth(),
+        )
+
         NoorCard(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(18.dp),

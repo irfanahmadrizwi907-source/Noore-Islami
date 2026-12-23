@@ -9,6 +9,7 @@ import android.os.BatteryManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,10 +54,21 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,36 +78,41 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.R
 import com.example.data.LocationSource
 import com.example.data.LocalizedLabels
 import com.example.data.NoorScreen
 import com.example.data.NoorUiState
+import com.example.data.WatchDial
 import com.example.domain.IslamicCalculations
 import com.example.domain.LiveLocationHelper
+import com.example.ui.components.DayNightToggleButton
 import com.example.ui.components.NoorCard
 import com.example.ui.components.PrayerWeatherIcon
+import com.example.ui.components.WatchDialFace
+import com.example.ui.components.neumorphicBevel
+import com.example.ui.components.neumorphicInset
 import com.example.ui.components.neumorphicOuter
+import com.example.ui.components.neumorphicSurface3D
 import com.example.ui.theme.DefaultPillBackground
 import com.example.ui.theme.DefaultPillText
 import com.example.ui.theme.DigitalFontFamily
 import com.example.ui.theme.NastaliqFontFamily
 import com.example.ui.theme.NoorThemeValues
 import com.example.ui.theme.NunitoFontFamily
-import java.util.Calendar
+import com.example.ui.theme.neuInset
+import com.example.ui.theme.neuRaised
 import java.util.TimeZone
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * Zero-scroll soft matte neumorphic bento Home screen featuring:
- * - Digital IST clock (12H/24H toggle) with combined English + Urdu date & weekday
+ * - Digital 12H clock with AM/PM & combined English + Urdu date & weekday
  * - Compact warm-sand neumorphic Music Player (real local audio via document picker)
  * - Tall vertical capsule progress meters (Year remaining + live Battery / Day)
  * - Live Urdu Numeral Analog Clock dial in India IST
  * - Circular Next Prayer countdown ring with boxed digits
- * - Pastel quick tiles (Hijri calendar & Ramadan mode)
+ * - Single animated Day / Night Soft UI theme toggle switch
  * - Sehri/Iftar recessed pill & live Tasbeeh wave pill
  * - Compact 5-Prayer weather-icon strip
  */
@@ -104,7 +121,7 @@ fun HomeScreen(
     state: NoorUiState,
     labels: LocalizedLabels,
     onNavigate: (NoorScreen) -> Unit,
-    onToggleClockFormat: () -> Unit,
+    onToggleDayNight: () -> Unit,
     onAddAudioTracks: (List<Uri>) -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipPrevTrack: () -> Unit,
@@ -142,8 +159,8 @@ fun HomeScreen(
         IslamicCalculations.toHijri(state.nowMillis, state.hijriAdjustment, activeTimeZone)
     }
 
-    val (hourStr, minStr, amPmLabel) = remember(state.nowMillis / 1_000L, state.is24HourFormat, state.timeZoneId) {
-        IslamicCalculations.formatClockParts(state.nowMillis, state.is24HourFormat, activeTimeZone)
+    val (hourStr, minStr, amPmLabel) = remember(state.nowMillis / 1_000L, state.timeZoneId) {
+        IslamicCalculations.formatClockParts(state.nowMillis, is24Hour = false, timeZone = activeTimeZone)
     }
     val shortDateEn = remember(state.nowMillis / 60_000L, state.timeZoneId) {
         IslamicCalculations.formatShortDateEn(state.nowMillis, activeTimeZone)
@@ -158,13 +175,23 @@ fun HomeScreen(
     val sehriTime = IslamicCalculations.formatTimeHM(prayers?.getOrNull(0)?.timeMillis, activeTimeZone)
     val iftarTime = IslamicCalculations.formatTimeHM(prayers?.getOrNull(3)?.timeMillis, activeTimeZone)
 
-    // Harmonized pastel accent palette matching soft matte neumorphic grid
-    val roseMeterColor = if (colors.isDark) Color(0xFFB5727E) else Color(0xFFC98D96)
-    val sageMeterColor = if (colors.isDark) Color(0xFF5D968A) else Color(0xFF7BA79B)
-    val coralBannerColor = if (colors.isDark) Color(0xFF9C5E57) else Color(0xFFCB867B)
-    val sandTileColor = if (colors.isDark) Color(0xFF8C7454) else Color(0xFFE7CEAD)
-    val skyTileColor = if (colors.isDark) Color(0xFF4B687C) else Color(0xFF92ACC0)
-    val palePillBg = if (colors.isDark) Color(0xFF1D3337) else Color(0xFFCADAE0)
+    // Harmonized Soft UI accent palette derived dynamically from active NoorColors
+    val roseMeterColor = if (colors.isDark) {
+        lerp(colors.cbColor, colors.accColor, 0.45f)
+    } else {
+        lerp(colors.accColor, colors.caColor, 0.30f)
+    }
+    val sageMeterColor = if (colors.isDark) {
+        lerp(colors.goldColor, colors.accColor, 0.32f)
+    } else {
+        lerp(colors.cbColor, colors.accColor, 0.25f)
+    }
+    val coralBannerColor = if (colors.isDark) {
+        colors.goldColor
+    } else {
+        lerp(colors.accColor, colors.inkColor, 0.18f)
+    }
+    val palePillBg = lerp(colors.cardColor, colors.caColor, if (colors.isDark) 0.24f else 0.22f)
 
     Column(
         modifier = Modifier
@@ -197,15 +224,26 @@ fun HomeScreen(
                             cornerRadius = tokens.cornerRadius,
                             shadowDark = colors.shadowDark,
                             shadowLight = colors.shadowLight,
-                            elevationDp = 6.dp,
+                            elevationDp = 7.dp,
                             shadowDepth = tokens.shadowDepth,
                         )
                         .clip(clockShape)
                         .background(
-                            brush = Brush.linearGradient(listOf(colors.caColor, colors.cbColor)),
+                            brush = Brush.linearGradient(
+                                listOf(
+                                    lerp(colors.caColor, Color.White, if (colors.isDark) 0.08f else 0.14f),
+                                    colors.caColor,
+                                    colors.cbColor,
+                                ),
+                            ),
                             shape = clockShape,
                         )
-                        .border(1.dp, colors.rimHighlightColor, clockShape)
+                        .neumorphicBevel(
+                            cornerRadius = tokens.cornerRadius,
+                            highlightColor = colors.rimHighlightColor,
+                            shadowColor = colors.rimShadowColor,
+                            strokeWidth = 1.2.dp,
+                        )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = ripple(bounded = true),
@@ -219,21 +257,23 @@ fun HomeScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        // Crisp white rounded HH | MM readout with tap-to-toggle 12H / 24H option
+                        // Crisp 3D recessed 12H (HH | MM + AM/PM) readout
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("home_clock_format_toggle")
+                                .testTag("home_clock_12h_display")
+                                .neuInset(
+                                    base = if (colors.isDark) colors.bgColor.copy(alpha = 0.90f)
+                                    else Color.White.copy(alpha = 0.94f),
+                                    isDark = colors.isDark,
+                                    depth = tokens.shadowDepth,
+                                    corner = 16.dp,
+                                    offset = 3.5.dp,
+                                    blur = 7.dp,
+                                    shadowLight = colors.shadowLight,
+                                    shadowDark = colors.shadowDark,
+                                )
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    if (colors.isDark) colors.bgColor.copy(alpha = 0.78f)
-                                    else Color.White.copy(alpha = 0.92f),
-                                )
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(bounded = true),
-                                    onClick = onToggleClockFormat,
-                                )
                                 .padding(top = 6.dp, bottom = 5.dp, start = 6.dp, end = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -276,34 +316,20 @@ fun HomeScreen(
                                         maxLines = 1,
                                     )
                                 }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(coralBannerColor.copy(alpha = if (colors.isDark) 0.24f else 0.14f))
+                                        .padding(horizontal = 8.dp, vertical = 1.dp),
                                 ) {
-                                    if (amPmLabel != null) {
-                                        Text(
-                                            text = amPmLabel,
-                                            fontFamily = DigitalFontFamily,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 9.5.sp,
-                                            color = coralBannerColor,
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(99.dp))
-                                            .background(colors.accColor.copy(alpha = if (colors.isDark) 0.30f else 0.16f))
-                                            .padding(horizontal = 7.dp, vertical = 1.dp),
-                                    ) {
-                                        Text(
-                                            text = if (state.is24HourFormat) "24H" else "12H",
-                                            fontFamily = DigitalFontFamily,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 8.5.sp,
-                                            letterSpacing = 0.6.sp,
-                                            color = colors.inkColor.copy(alpha = 0.85f),
-                                        )
-                                    }
+                                    Text(
+                                        text = amPmLabel,
+                                        fontFamily = DigitalFontFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 9.5.sp,
+                                        letterSpacing = 0.8.sp,
+                                        color = coralBannerColor,
+                                    )
                                 }
                             }
                         }
@@ -338,43 +364,77 @@ fun HomeScreen(
                             }
                         }
 
-                        // Combined English + Urdu Weekday pill
+                        // Combined English + Urdu Weekday pill (exact shared baseline, no vertical drift)
+                        val isLongWeekday = weekdayEn.length >= 8
+                        val enFontSize = if (isLongWeekday) 13.5.sp else 15.sp
+                        val urFontSize = if (isLongWeekday) 16.sp else 17.5.sp
+                        val cleanPlatformStyle = PlatformTextStyle(includeFontPadding = false)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(99.dp))
                                 .background(DefaultPillBackground)
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (isLongWeekday) 5.dp else 6.dp),
                             ) {
                                 Text(
                                     text = weekdayEn,
                                     fontFamily = DigitalFontFamily,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 12.5.sp,
-                                    letterSpacing = 0.3.sp,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = enFontSize,
+                                    letterSpacing = 0.sp,
                                     color = DefaultPillText,
+                                    style = TextStyle(platformStyle = cleanPlatformStyle),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .alignByBaseline(),
                                 )
                                 Text(
                                     text = "·",
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 12.5.sp,
-                                    color = DefaultPillText.copy(alpha = 0.6f),
+                                    fontFamily = DigitalFontFamily,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = enFontSize,
+                                    color = DefaultPillText.copy(alpha = 0.65f),
+                                    style = TextStyle(platformStyle = cleanPlatformStyle),
+                                    modifier = Modifier.alignByBaseline(),
                                 )
                                 Text(
                                     text = weekdayUr,
                                     fontFamily = NastaliqFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    lineHeight = 22.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = urFontSize,
                                     color = DefaultPillText,
+                                    style = TextStyle(platformStyle = cleanPlatformStyle),
                                     maxLines = 1,
+                                    modifier = Modifier
+                                        .layout { measurable, constraints ->
+                                            val placeable = measurable.measure(constraints)
+                                            val rawBaseline = placeable[FirstBaseline]
+                                            if (rawBaseline == AlignmentLine.Unspecified) {
+                                                layout(placeable.width, placeable.height) {
+                                                    placeable.placeRelative(0, 0)
+                                                }
+                                            } else {
+                                                // Trim Noto Nastaliq Urdu's huge built-in top ascent (1.904em)
+                                                // without clipping glyphs or dots, so it aligns dead-center with English.
+                                                val targetAsc = (urFontSize.toPx() * 0.90f).toInt()
+                                                val targetDesc = (urFontSize.toPx() * 0.44f).toInt()
+                                                layout(
+                                                    width = placeable.width,
+                                                    height = targetAsc + targetDesc,
+                                                    alignmentLines = mapOf(FirstBaseline to targetAsc),
+                                                ) {
+                                                    placeable.placeRelative(0, targetAsc - rawBaseline)
+                                                }
+                                            }
+                                        }
+                                        .alignByBaseline(),
                                 )
                             }
                         }
@@ -476,13 +536,23 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Canvas(modifier = Modifier.size(116.dp)) {
-                                val strokePx = 7.dp.toPx()
+                            Canvas(modifier = Modifier.size(120.dp)) {
+                                val strokePx = 7.5.dp.toPx()
                                 val inset = strokePx / 2f
                                 val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                                // Carved recessed groove shadow
+                                drawArc(
+                                    color = colors.shadowDark.copy(alpha = 0.28f),
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = Offset(inset + 0.8.dp.toPx(), inset + 0.8.dp.toPx()),
+                                    size = arcSize,
+                                    style = Stroke(width = strokePx + 0.8.dp.toPx(), cap = StrokeCap.Round),
+                                )
                                 // Outer subtle track
                                 drawArc(
-                                    color = colors.ringColor.copy(alpha = 0.6f),
+                                    color = colors.ringColor.copy(alpha = 0.72f),
                                     startAngle = 0f,
                                     sweepAngle = 360f,
                                     useCenter = false,
@@ -490,10 +560,16 @@ fun HomeScreen(
                                     size = arcSize,
                                     style = Stroke(width = strokePx, cap = StrokeCap.Round),
                                 )
-                                // Progress arc remaining
+                                // Progress arc remaining with 3D sheen
                                 val sweep = 360f * (nextPrayer?.progressRemaining ?: 1f).coerceIn(0.05f, 1f)
                                 drawArc(
-                                    color = colors.accColor,
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            lerp(colors.accColor, Color.White, 0.24f),
+                                            colors.accColor,
+                                            lerp(colors.accColor, colors.shadowDark, 0.22f),
+                                        ),
+                                    ),
                                     startAngle = -90f,
                                     sweepAngle = sweep,
                                     useCenter = false,
@@ -508,29 +584,35 @@ fun HomeScreen(
                             ) {
                                 Text(
                                     text = nextPrayer?.entry?.nameEn ?: "—",
-                                    fontFamily = NunitoFontFamily,
+                                    fontFamily = FontFamily.SansSerif,
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 12.sp,
+                                    fontSize = 13.5.sp,
                                     color = colors.inkColor,
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(
-                                            if (colors.isDark) colors.bgColor.copy(alpha = 0.72f)
-                                            else Color.White.copy(alpha = 0.85f),
+                                        .neuInset(
+                                            base = if (colors.isDark) colors.bgColor.copy(alpha = 0.88f)
+                                            else Color.White.copy(alpha = 0.92f),
+                                            isDark = colors.isDark,
+                                            depth = tokens.shadowDepth,
+                                            corner = 8.dp,
+                                            offset = 2.5.dp,
+                                            blur = 5.dp,
+                                            shadowLight = colors.shadowLight,
+                                            shadowDark = colors.shadowDark,
                                         )
-                                        .border(0.8.dp, colors.dividerColor, RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 7.dp, vertical = 2.5.dp),
                                 ) {
                                     Text(
                                         text = nextPrayer?.let {
                                             IslamicCalculations.formatCountdownHMS(it.targetMillis - state.nowMillis)
                                         } ?: "--:--:--",
-                                        fontFamily = DigitalFontFamily,
+                                        fontFamily = FontFamily.SansSerif,
                                         fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 12.sp,
-                                        letterSpacing = 0.6.sp,
+                                        fontSize = 15.sp,
+                                        letterSpacing = 0.2.sp,
                                         color = colors.accColor,
                                         style = TextStyle(fontFeatureSettings = "tnum"),
                                         maxLines = 1,
@@ -540,9 +622,10 @@ fun HomeScreen(
                                     Text(
                                         text = it.entry.nameUr,
                                         fontFamily = NastaliqFontFamily,
-                                        fontSize = 11.sp,
-                                        lineHeight = 16.sp,
-                                        color = colors.mutColor,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 15.sp,
+                                        lineHeight = 22.sp,
+                                        color = colors.inkColor,
                                     )
                                 }
                             }
@@ -558,11 +641,20 @@ fun HomeScreen(
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // 1) Compact Warm-Sand Neumorphic Music Player (exact same size & slot as previous banner)
+                // 1) Compact Theme-Harmonized Neumorphic Music Player
                 val currentTrack = state.audioPlaylist.getOrNull(state.currentTrackIndex)
-                val playerBg = if (colors.isDark) Color(0xFF473D2B) else Color(0xFFE7D3A3)
-                val playerInk = if (colors.isDark) Color(0xFFF3E4C2) else Color(0xFF5D4D33)
-                val playerHighlight = if (colors.isDark) Color(0x28FFFFFF) else Color(0x88FFF8E2)
+                val playerBg = lerp(colors.cardColor, colors.goldColor, if (colors.isDark) 0.24f else 0.34f)
+                val playerIsBright = (0.2126f * playerBg.red + 0.7152f * playerBg.green + 0.0722f * playerBg.blue) > 0.48f
+                val playerInk = if (playerIsBright) {
+                    lerp(colors.inkColor, Color(0xFF1F2233), 0.20f)
+                } else {
+                    Color(0xFFF6F4FF)
+                }
+                val playerHighlight = if (colors.isDark) {
+                    colors.goldColor.copy(alpha = 0.28f)
+                } else {
+                    Color(0x99FFFFFF)
+                }
                 val playerShape = RoundedCornerShape(20.dp)
                 val progressFraction = if (state.audioDurationMs > 0) {
                     (state.audioPositionMs.toFloat() / state.audioDurationMs.toFloat()).coerceIn(0f, 1f)
@@ -575,16 +667,17 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .weight(0.54f)
                         .testTag("home_music_player_card")
-                        .neumorphicOuter(
-                            cornerRadius = 20.dp,
-                            shadowDark = colors.shadowDark,
+                        .neuRaised(
+                            base = playerBg,
+                            isDark = colors.isDark,
+                            depth = tokens.shadowDepth,
+                            corner = 20.dp,
+                            offset = 5.5.dp,
+                            blur = 12.dp,
                             shadowLight = colors.shadowLight,
-                            elevationDp = 5.dp,
-                            shadowDepth = tokens.shadowDepth,
+                            shadowDark = colors.shadowDark,
                         )
-                        .clip(playerShape)
-                        .background(playerBg, playerShape)
-                        .border(1.dp, playerHighlight, playerShape),
+                        .clip(playerShape),
                 ) {
                     Column(
                         modifier = Modifier
@@ -792,16 +885,21 @@ fun HomeScreen(
                     }
                 }
 
-                // 2) Live Urdu Numeral Analog Clock Square Card (India IST)
+                // 2) Live Watch Dialer Square Card (tap to change dial face)
+                val activeWatchDial = remember(state.selectedWatchDialId) {
+                    WatchDial.fromId(state.selectedWatchDialId)
+                }
+                val openWatchDialsCd = stringResource(R.string.cd_open_watch_dials)
                 NoorCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1.16f)
                         .testTag("home_analog_clock_card")
+                        .semantics { contentDescription = openWatchDialsCd }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = ripple(bounded = true),
-                            onClick = { onNavigate(NoorScreen.NAMAZ) },
+                            onClick = { onNavigate(NoorScreen.WATCH_DIALS) },
                         ),
                     contentPadding = PaddingValues(10.dp),
                 ) {
@@ -809,100 +907,57 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        UrduAnalogClockDial(
+                        WatchDialFace(
+                            dial = activeWatchDial,
                             nowMillis = state.nowMillis,
                             timeZone = activeTimeZone,
                             isDark = colors.isDark,
+                            customName = state.customDialName,
+                            customTopLabel = state.customDialTopLabel,
+                            customFontId = state.customDialFontId,
+                            customImagePath = state.customDialImagePath,
+                            customImageVersion = state.customDialImageVersion,
+                            showBezelAndCrown = state.watchShowBezelCrown,
+                            showGlassSheen = state.watchShowGlass,
+                            showOverlayMarkers = state.watchShowMarkers,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
                 }
 
-                // 3) Two Small Pastel Square Shortcut Tiles (Hijri & Ramadan)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(0.56f),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    PastelMiniTile(
-                        bgColor = sandTileColor,
-                        onClick = { onNavigate(NoorScreen.HIJRI) },
-                        testTag = "home_quick_hijri",
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    ) {
-                        // Geometric 8-petal Islamic flower icon
-                        Canvas(modifier = Modifier.size(34.dp)) {
-                            val center = Offset(size.width / 2f, size.height / 2f)
-                            val petalColors = listOf(
-                                Color(0xFF4F7D89),
-                                Color(0xFFCB867B),
-                                Color(0xFF7BA79B),
-                                Color(0xFFD6A85C),
-                                Color(0xFF5D768E),
-                                Color(0xFFC98D96),
-                            )
-                            petalColors.forEachIndexed { idx, pColor ->
-                                rotate(degrees = idx * 60f, pivot = center) {
-                                    drawOval(
-                                        color = pColor,
-                                        topLeft = Offset(center.x - 4.dp.toPx(), center.y - 14.dp.toPx()),
-                                        size = Size(8.dp.toPx(), 13.dp.toPx()),
-                                    )
-                                }
-                            }
-                            drawCircle(Color(0xFFFBF7EF), radius = 3.dp.toPx(), center = center)
-                        }
-                    }
-
-                    PastelMiniTile(
-                        bgColor = skyTileColor,
-                        onClick = { onNavigate(NoorScreen.RAMADAN) },
-                        testTag = "home_quick_ramadan",
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    ) {
-                        // Crescent & star badge icon
-                        Canvas(modifier = Modifier.size(34.dp)) {
-                            val cx = size.width / 2f
-                            val cy = size.height / 2f
-                            drawCircle(
-                                color = Color(0xFFFBF7EF),
-                                radius = 12.5.dp.toPx(),
-                                center = Offset(cx, cy),
-                            )
-                            drawCircle(
-                                color = skyTileColor,
-                                radius = 10.dp.toPx(),
-                                center = Offset(cx + 5.dp.toPx(), cy - 3.dp.toPx()),
-                            )
-                            drawCircle(
-                                color = colors.goldColor,
-                                radius = 3.dp.toPx(),
-                                center = Offset(cx + 7.dp.toPx(), cy - 5.dp.toPx()),
-                            )
-                        }
-                    }
-                }
-
-                // 4) Pale Blue Recessed Sehri / Iftar Pill
+                // 3) Compact Sleek Day / Night Soft UI Toggle Switch (centered capsule)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(0.57f)
+                        .padding(vertical = 1.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DayNightToggleButton(
+                        isDark = colors.isDark,
+                        onToggle = onToggleDayNight,
+                        modifier = Modifier
+                            .fillMaxWidth(0.74f)
+                            .height(50.dp),
+                    )
+                }
+
+                // 4) Expanded Pale Blue Recessed Sehri / Iftar Pill
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.84f)
                         .testTag("home_hijri_card")
-                        .neumorphicOuter(
-                            cornerRadius = 18.dp,
-                            shadowDark = colors.shadowDark,
+                        .neuRaised(
+                            base = colors.cardColor,
+                            isDark = colors.isDark,
+                            depth = tokens.shadowDepth,
+                            corner = 18.dp,
+                            offset = 5.5.dp,
+                            blur = 12.dp,
                             shadowLight = colors.shadowLight,
-                            elevationDp = 4.dp,
-                            shadowDepth = tokens.shadowDepth,
+                            shadowDark = colors.shadowDark,
                         )
                         .clip(RoundedCornerShape(18.dp))
-                        .background(if (colors.isDark) colors.cardColor else Color(0xFFF2EFE8))
                         .padding(5.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -910,55 +965,166 @@ fun HomeScreen(
                             onClick = { onNavigate(NoorScreen.RAMADAN) },
                         ),
                 ) {
+                    val sehriBadgeBg = colors.accColor.copy(alpha = if (colors.isDark) 0.28f else 0.14f)
+                    val sehriBadgeRim = colors.accColor.copy(alpha = if (colors.isDark) 0.50f else 0.30f)
+                    val iftarBadgeBg = colors.goldColor.copy(alpha = if (colors.isDark) 0.26f else 0.22f)
+                    val iftarBadgeRim = colors.goldColor.copy(alpha = if (colors.isDark) 0.52f else 0.44f)
+                    val iftarTimeColor = if (colors.isDark) {
+                        colors.goldColor
+                    } else {
+                        lerp(colors.goldColor, colors.inkColor, 0.45f)
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
+                            .neuInset(
+                                base = palePillBg,
+                                isDark = colors.isDark,
+                                depth = tokens.shadowDepth,
+                                corner = 14.dp,
+                                offset = 4.dp,
+                                blur = 8.dp,
+                                shadowLight = colors.shadowLight,
+                                shadowDark = colors.shadowDark,
+                            )
                             .clip(RoundedCornerShape(14.dp))
-                            .background(palePillBg)
-                            .padding(horizontal = 10.dp),
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        val urduLabelSize = 13.5.sp
+                        val urduLabelStyle = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                        val urduTrimModifier = Modifier.layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val rawBaseline = placeable[FirstBaseline]
+                            if (rawBaseline == AlignmentLine.Unspecified) {
+                                layout(placeable.width, placeable.height) {
+                                    placeable.placeRelative(0, 0)
+                                }
+                            } else {
+                                val targetAsc = (urduLabelSize.toPx() * 0.92f).toInt()
+                                val targetDesc = (urduLabelSize.toPx() * 0.48f).toInt()
+                                layout(
+                                    width = placeable.width,
+                                    height = targetAsc + targetDesc,
+                                    alignmentLines = mapOf(FirstBaseline to targetAsc),
+                                ) {
+                                    placeable.placeRelative(0, targetAsc - rawBaseline)
+                                }
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(1.5.dp, Alignment.CenterVertically),
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    text = "سحری",
+                                    fontFamily = NastaliqFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = urduLabelSize,
+                                    color = colors.accColor,
+                                    style = urduLabelStyle,
+                                    maxLines = 1,
+                                    modifier = urduTrimModifier.testTag("home_sehri_urdu_label"),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(sehriBadgeBg)
+                                    .border(1.dp, sehriBadgeRim, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_sehri_art),
+                                    contentDescription = stringResource(R.string.cd_sehri_icon),
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
                             Text(
                                 text = "Sehri",
                                 fontFamily = NunitoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 9.5.sp,
-                                color = colors.mutColor,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 11.5.sp,
+                                lineHeight = 13.sp,
+                                color = colors.inkColor,
+                                maxLines = 1,
                             )
                             Text(
                                 text = sehriTime,
                                 fontFamily = DigitalFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 13.5.sp,
-                                letterSpacing = 0.5.sp,
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp,
+                                letterSpacing = 0.sp,
                                 color = colors.inkColor,
                                 style = TextStyle(fontFeatureSettings = "tnum"),
+                                maxLines = 1,
                             )
                         }
                         Box(
                             modifier = Modifier
+                                .padding(horizontal = 2.dp)
                                 .width(1.dp)
-                                .height(26.dp)
+                                .fillMaxHeight(0.74f)
                                 .background(colors.inkColor.copy(alpha = 0.16f)),
                         )
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(1.5.dp, Alignment.CenterVertically),
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                Text(
+                                    text = "افطار",
+                                    fontFamily = NastaliqFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = urduLabelSize,
+                                    color = iftarTimeColor,
+                                    style = urduLabelStyle,
+                                    maxLines = 1,
+                                    modifier = urduTrimModifier.testTag("home_iftar_urdu_label"),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(iftarBadgeBg)
+                                    .border(1.dp, iftarBadgeRim, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_iftar_art),
+                                    contentDescription = stringResource(R.string.cd_iftar_icon),
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
                             Text(
                                 text = "Iftar",
                                 fontFamily = NunitoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 9.5.sp,
-                                color = colors.mutColor,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 11.5.sp,
+                                lineHeight = 13.sp,
+                                color = colors.inkColor,
+                                maxLines = 1,
                             )
                             Text(
                                 text = iftarTime,
                                 fontFamily = DigitalFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 13.5.sp,
-                                letterSpacing = 0.5.sp,
-                                color = colors.goldColor,
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp,
+                                letterSpacing = 0.sp,
+                                color = iftarTimeColor,
                                 style = TextStyle(fontFeatureSettings = "tnum"),
+                                maxLines = 1,
                             )
                         }
                     }
@@ -1009,6 +1175,23 @@ fun HomeScreen(
                                     .align(Alignment.BottomEnd),
                             )
                         }
+
+                        val activeDhikrTitle = remember(state.selectedDuroodId, state.selectedDhikr) {
+                            com.example.data.DuroodShareefCollection.fromId(state.selectedDuroodId)?.title
+                                ?: state.selectedDhikr.labelEn
+                        }
+                        Text(
+                            text = activeDhikrTitle,
+                            fontFamily = NunitoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            color = colors.mutColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 6.dp),
+                        )
 
                         // Delicate waveform progress bars
                         val ratio = if (state.tasbeehTarget > 0) {
@@ -1098,16 +1281,29 @@ fun HomeScreen(
                                 color = subTint,
                                 maxLines = 1,
                             )
+                            val (pDigits, pPeriod) = IslamicCalculations.formatTime12HParts(prayer.timeMillis, activeTimeZone)
                             Text(
-                                text = IslamicCalculations.formatTimeHM(prayer.timeMillis, activeTimeZone),
+                                text = pDigits,
                                 fontFamily = DigitalFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 11.sp,
-                                letterSpacing = 0.4.sp,
+                                fontSize = 11.5.sp,
+                                lineHeight = 13.sp,
+                                letterSpacing = 0.1.sp,
                                 color = tint,
                                 style = TextStyle(fontFeatureSettings = "tnum"),
                                 maxLines = 1,
                             )
+                            if (pPeriod.isNotEmpty()) {
+                                Text(
+                                    text = pPeriod,
+                                    fontFamily = DigitalFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 8.sp,
+                                    lineHeight = 9.sp,
+                                    color = subTint,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -1131,28 +1327,47 @@ private fun VerticalCapsuleMeter(
     val shape = RoundedCornerShape(22.dp)
     val clampedFraction = (percent / 100f).coerceIn(0.06f, 1f)
     val labelOnFill = clampedFraction >= 0.42f
-    val labelPrimaryColor = if (labelOnFill) Color.White else colors.inkColor
-    val labelSecondaryColor = if (labelOnFill) Color.White.copy(alpha = 0.92f) else colors.mutColor
+    val fillIsBright = (0.2126f * fillColor.red + 0.7152f * fillColor.green + 0.0722f * fillColor.blue) > 0.56f
+    val labelPrimaryColor = if (labelOnFill) {
+        if (fillIsBright) lerp(colors.inkColor, Color(0xFF15192B), 0.35f) else Color.White
+    } else {
+        colors.inkColor
+    }
+    val labelSecondaryColor = if (labelOnFill) {
+        labelPrimaryColor.copy(alpha = 0.88f)
+    } else {
+        colors.mutColor
+    }
 
     Box(
         modifier = modifier
-            .neumorphicOuter(
-                cornerRadius = 22.dp,
-                shadowDark = colors.shadowDark,
+            .neuRaised(
+                base = colors.cardColor,
+                isDark = colors.isDark,
+                depth = tokens.shadowDepth,
+                corner = 22.dp,
+                offset = 5.5.dp,
+                blur = 12.dp,
                 shadowLight = colors.shadowLight,
-                elevationDp = 5.dp,
-                shadowDepth = tokens.shadowDepth,
+                shadowDark = colors.shadowDark,
             )
             .clip(shape)
-            .background(if (colors.isDark) colors.cardColor else Color(0xFFF3F0EA), shape)
-            .border(1.dp, colors.rimHighlightColor, shape)
             .padding(5.dp),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(17.dp))
-                .background(if (colors.isDark) colors.bgColor.copy(alpha = 0.6f) else Color(0xFFE9E5DD)),
+                .neuInset(
+                    base = lerp(colors.bgColor, colors.shadowDark, if (colors.isDark) 0.28f else 0.08f),
+                    isDark = colors.isDark,
+                    depth = tokens.shadowDepth,
+                    corner = 17.dp,
+                    offset = 4.5.dp,
+                    blur = 9.dp,
+                    shadowLight = colors.shadowLight,
+                    shadowDark = colors.shadowDark,
+                )
+                .clip(RoundedCornerShape(17.dp)),
         ) {
             // Top Icon (Hourglass or Lightning Bolt — filled solid when charging)
             Canvas(
@@ -1195,14 +1410,29 @@ private fun VerticalCapsuleMeter(
                 }
             }
 
-            // Rising rounded liquid fill from bottom
+            // Rising rounded 3D cylindrical liquid fill from bottom
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(fraction = clampedFraction)
                     .align(Alignment.BottomCenter)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(fillColor),
+                    .background(
+                        brush = Brush.horizontalGradient(
+                            colorStops = arrayOf(
+                                0.0f to lerp(fillColor, Color.White, 0.22f),
+                                0.35f to fillColor,
+                                1.0f to lerp(fillColor, Color.Black, 0.12f),
+                            ),
+                        ),
+                    )
+                    .border(
+                        width = 0.8.dp,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.42f), Color.Transparent),
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                    ),
             )
 
             // Always-visible bold digital percentage + bilingual label
@@ -1270,174 +1500,6 @@ private fun MiniPlayerButton(
         contentAlignment = Alignment.Center,
     ) {
         icon()
-    }
-}
-
-@Composable
-private fun UrduAnalogClockDial(
-    nowMillis: Long,
-    timeZone: TimeZone,
-    isDark: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val cal = remember(nowMillis / 1_000L, timeZone.id) {
-        Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
-    }
-    val hour = cal.get(Calendar.HOUR)
-    val minute = cal.get(Calendar.MINUTE)
-    val second = cal.get(Calendar.SECOND)
-
-    val dialFace = if (isDark) Color(0xFF1F2F31) else Color(0xFFFFFFFF)
-    val rimColor = if (isDark) Color(0xFF33494B) else Color(0xFFE7E2D7)
-    val handColor = if (isDark) Color(0xFFF3F0E8) else Color(0xFF161616)
-    val numeralColor = if (isDark) Color(0xFFF5F2EA) else Color(0xFF141414)
-    val tickColor = if (isDark) Color(0xFFB8C4C2) else Color(0xFF222222)
-    val secondHandColor = Color(0xFFC62828)
-    val brassPinColor = Color(0xFFC8A24D)
-
-    val urduHours = remember {
-        listOf("۱۲", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹", "۱۰", "۱۱")
-    }
-
-    BoxWithConstraints(
-        modifier = modifier,
-        contentAlignment = Alignment.Center,
-    ) {
-        val dialSize = maxWidth.coerceAtMost(maxHeight)
-        val numeralRadiusDp = dialSize * 0.34f
-
-        // Dial background, 60 crisp minute ticks, tapered hands, red second hand & brass center cap
-        Canvas(modifier = Modifier.size(dialSize)) {
-            val radius = size.minDimension / 2f
-            val center = Offset(size.width / 2f, size.height / 2f)
-
-            drawCircle(color = dialFace, radius = radius, center = center)
-            drawCircle(color = rimColor, radius = radius, center = center, style = Stroke(width = 1.5.dp.toPx()))
-
-            // 60 fine minute ticks around the outer perimeter
-            for (i in 0 until 60) {
-                val isHourTick = i % 5 == 0
-                val angle = (i * 6.0 - 90.0) * PI / 180.0
-                val outerR = radius * 0.94f
-                val innerR = radius * if (isHourTick) 0.855f else 0.89f
-                val start = Offset(
-                    center.x + (outerR * cos(angle)).toFloat(),
-                    center.y + (outerR * sin(angle)).toFloat(),
-                )
-                val end = Offset(
-                    center.x + (innerR * cos(angle)).toFloat(),
-                    center.y + (innerR * sin(angle)).toFloat(),
-                )
-                drawLine(
-                    color = if (isHourTick) tickColor else tickColor.copy(alpha = 0.65f),
-                    start = start,
-                    end = end,
-                    strokeWidth = if (isHourTick) 1.4.dp.toPx() else 0.85.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
-        }
-
-        // 12 crisp Urdu numerals positioned around the dial face
-        urduHours.forEachIndexed { idx, glyph ->
-            val angleRad = (idx * 30.0 - 90.0) * PI / 180.0
-            val ox = numeralRadiusDp * cos(angleRad).toFloat()
-            val oy = numeralRadiusDp * sin(angleRad).toFloat()
-            Text(
-                text = glyph,
-                fontFamily = NastaliqFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                lineHeight = 14.sp,
-                color = numeralColor,
-                modifier = Modifier.offset(x = ox, y = oy - 1.dp),
-            )
-        }
-
-        // Hands drawn on top of numerals so they always stay clear & legible
-        Canvas(modifier = Modifier.size(dialSize)) {
-            val radius = size.minDimension / 2f
-            val center = Offset(size.width / 2f, size.height / 2f)
-
-            // Tapered Hour hand
-            val hourAngle = (hour + minute / 60f) * 30f
-            rotate(degrees = hourAngle, pivot = center) {
-                val hPath = Path().apply {
-                    moveTo(center.x, center.y - radius * 0.44f)
-                    lineTo(center.x + 2.6.dp.toPx(), center.y - radius * 0.22f)
-                    lineTo(center.x + 1.4.dp.toPx(), center.y + 3.dp.toPx())
-                    lineTo(center.x - 1.4.dp.toPx(), center.y + 3.dp.toPx())
-                    lineTo(center.x - 2.6.dp.toPx(), center.y - radius * 0.22f)
-                    close()
-                }
-                drawPath(hPath, color = handColor)
-            }
-
-            // Tapered Minute hand
-            val minuteAngle = (minute + second / 60f) * 6f
-            rotate(degrees = minuteAngle, pivot = center) {
-                val mPath = Path().apply {
-                    moveTo(center.x, center.y - radius * 0.67f)
-                    lineTo(center.x + 2.1.dp.toPx(), center.y - radius * 0.34f)
-                    lineTo(center.x + 1.2.dp.toPx(), center.y + 3.dp.toPx())
-                    lineTo(center.x - 1.2.dp.toPx(), center.y + 3.dp.toPx())
-                    lineTo(center.x - 2.1.dp.toPx(), center.y - radius * 0.34f)
-                    close()
-                }
-                drawPath(mPath, color = handColor)
-            }
-
-            // Crisp red Second hand with counterweight tail
-            val secondAngle = second * 6f
-            rotate(degrees = secondAngle, pivot = center) {
-                drawLine(
-                    color = secondHandColor,
-                    start = Offset(center.x, center.y + radius * 0.16f),
-                    end = Offset(center.x, center.y - radius * 0.74f),
-                    strokeWidth = 1.2.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-            }
-
-            // Brass / gold center pin
-            drawCircle(color = brassPinColor, radius = 3.8.dp.toPx(), center = center)
-            drawCircle(color = handColor, radius = 1.5.dp.toPx(), center = center)
-        }
-    }
-}
-
-@Composable
-private fun PastelMiniTile(
-    bgColor: Color,
-    onClick: () -> Unit,
-    testTag: String,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val tokens = NoorThemeValues.tokens
-    val colors = tokens.colors
-    val shape = RoundedCornerShape(18.dp)
-    Box(
-        modifier = modifier
-            .testTag(testTag)
-            .neumorphicOuter(
-                cornerRadius = 18.dp,
-                shadowDark = colors.shadowDark,
-                shadowLight = colors.shadowLight,
-                elevationDp = 4.dp,
-                shadowDepth = tokens.shadowDepth,
-            )
-            .clip(shape)
-            .background(bgColor, shape)
-            .border(1.dp, Color.White.copy(alpha = 0.25f), shape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true),
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        content()
     }
 }
 

@@ -22,6 +22,11 @@ val NastaliqFontFamily = FontFamily(
     Font(R.font.noto_nastaliq_urdu, FontWeight.Normal),
 )
 
+// Classic Quranic Naskh Arabic font with crisp diacritics (harakat/tashkeel)
+val ArabicQuranFontFamily = FontFamily(
+    Font(R.font.amiri, FontWeight.Normal),
+)
+
 val AppTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = DigitalFontFamily,

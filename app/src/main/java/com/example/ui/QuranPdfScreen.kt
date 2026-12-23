@@ -3,16 +3,10 @@ package com.example.ui
 /*
  * QuranPdfScreen.kt  (Noor-e-Islam)
  *
- * Mukammal Quran PDF ko app ke andar kholta hai (internet ya kisi aur app ki zaroorat nahi).
+ * Offline Quran PDF viewer (complete 16-line Quran: 30 Paras & 114 Surahs, 578 pages):
  *   - Page by page scroll
- *   - Aakhri padha hua page yaad rakhta hai
- *   - Upar "Para/Page" jump
- *
- * Zaroori file:
- *   app/src/main/assets/quran.pdf    (apni Quran PDF ka naam quran.pdf rakho)
- *
- * Use (Home screen ke "Quran" option / Quran tab me):
- *   QuranPdfScreen()
+ *   - Remembers last read page
+ *   - Theme-matched controls following NoorThemeValues.colors
  */
 
 import android.content.Context
@@ -21,6 +15,7 @@ import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,7 +26,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,7 +46,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.NunitoFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -59,10 +58,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val QURAN_PREFS = "quran_prefs"
-private const val KEY_LAST_PAGE = "last_page"
 
 private class PdfHolder(val renderer: PdfRenderer, val pfd: ParcelFileDescriptor) {
-    val mutex = Mutex() // PdfRenderer ek waqt me ek hi page kholta hai
+    val mutex = Mutex() // PdfRenderer opens one page at a time
     val pageCount: Int get() = renderer.pageCount
     fun close() {
         runCatching { renderer.close() }
@@ -91,11 +89,12 @@ private suspend fun openPdf(context: Context, assetName: String): PdfHolder? =
 @Composable
 fun QuranPdfScreen(
     modifier: Modifier = Modifier,
-    assetName: String = "quran.pdf",
-    startPage: Int? = null,             // 0-based PDF page; null = aakhri padha hua page
-    onBookmark: ((Int) -> Unit)? = null, // "Bookmark" button dabane par current page (0-based)
+    assetName: String = QuranIndex.FULL_QURAN_PDF,
+    startPage: Int? = null,             // 0-based PDF page; null = last read page
+    onBookmark: ((Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val palette = rememberQuranPalette()
     val scope = rememberCoroutineScope()
     var holder by remember { mutableStateOf<PdfHolder?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -109,10 +108,15 @@ fun QuranPdfScreen(
     val h = holder
     when {
         failed -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("quran.pdf nahi mili. File ko app/src/main/assets/ me rakho.")
+            Text(
+                text = "$assetName nahi mili. File ko app/src/main/assets/ me rakho.",
+                color = palette.ink,
+                fontFamily = NunitoFontFamily,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
         h == null -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(color = palette.accent)
         }
         else -> {
             val prefs = remember { context.getSharedPreferences(QURAN_PREFS, Context.MODE_PRIVATE) }
@@ -129,28 +133,46 @@ fun QuranPdfScreen(
 
             Column(modifier.fillMaxSize()) {
                 Row(
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .padding(8.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         text = "Page ${listState.firstVisibleItemIndex + 1} / ${h.pageCount}",
                         style = MaterialTheme.typography.titleSmall,
+                        fontFamily = NunitoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.ink,
                         modifier = Modifier.weight(1f),
                     )
                     if (onBookmark != null) {
-                        Button(onClick = { onBookmark(listState.firstVisibleItemIndex) }) {
-                            Text("Bookmark")
+                        Button(
+                            onClick = { onBookmark(listState.firstVisibleItemIndex) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.accent,
+                                contentColor = palette.onAccent,
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text("Bookmark", fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Button(onClick = { scope.launch { listState.scrollToItem(0) } }) {
-                        Text("Shuru")
+                    Button(
+                        onClick = { scope.launch { listState.scrollToItem(0) } },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.onAccent,
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text("Shuru", fontFamily = NunitoFontFamily, fontWeight = FontWeight.Bold)
                     }
                 }
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     items((0 until h.pageCount).toList(), key = { it }) { index ->
-                        PdfPageItem(h, index)
+                        PdfPageItem(h, index, palette.accent)
                     }
                 }
             }
@@ -159,7 +181,7 @@ fun QuranPdfScreen(
 }
 
 @Composable
-private fun PdfPageItem(holder: PdfHolder, index: Int) {
+private fun PdfPageItem(holder: PdfHolder, index: Int, indicatorColor: androidx.compose.ui.graphics.Color) {
     var bitmap by remember(index) { mutableStateOf<Bitmap?>(null) }
 
     LaunchedEffect(index) {
@@ -189,7 +211,7 @@ private fun PdfPageItem(holder: PdfHolder, index: Int) {
                 .fillMaxWidth()
                 .aspectRatio(0.7f),
             contentAlignment = Alignment.Center,
-        ) { CircularProgressIndicator() }
+        ) { CircularProgressIndicator(color = indicatorColor) }
     } else {
         Image(
             bitmap = bmp.asImageBitmap(),
