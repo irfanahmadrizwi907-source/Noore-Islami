@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -364,7 +365,7 @@ fun HomeScreen(
                             }
                         }
 
-                        // Combined English + Urdu Weekday pill (exact shared baseline, no vertical drift)
+                        // Combined English + Urdu Weekday pill
                         val isLongWeekday = weekdayEn.length >= 8
                         val enFontSize = if (isLongWeekday) 13.5.sp else 15.sp
                         val urFontSize = if (isLongWeekday) 16.sp else 17.5.sp
@@ -374,10 +375,11 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(99.dp))
                                 .background(DefaultPillBackground)
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Row(
+                                modifier = Modifier.heightIn(min = 52.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(if (isLongWeekday) 5.dp else 6.dp),
                             ) {
@@ -391,9 +393,7 @@ fun HomeScreen(
                                     style = TextStyle(platformStyle = cleanPlatformStyle),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .alignByBaseline(),
+                                    modifier = Modifier.weight(1.3f, fill = false),
                                 )
                                 Text(
                                     text = "·",
@@ -402,39 +402,17 @@ fun HomeScreen(
                                     fontSize = enFontSize,
                                     color = DefaultPillText.copy(alpha = 0.65f),
                                     style = TextStyle(platformStyle = cleanPlatformStyle),
-                                    modifier = Modifier.alignByBaseline(),
                                 )
                                 Text(
                                     text = weekdayUr,
                                     fontFamily = NastaliqFontFamily,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = urFontSize,
+                                    lineHeight = 36.sp,
                                     color = DefaultPillText,
-                                    style = TextStyle(platformStyle = cleanPlatformStyle),
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .layout { measurable, constraints ->
-                                            val placeable = measurable.measure(constraints)
-                                            val rawBaseline = placeable[FirstBaseline]
-                                            if (rawBaseline == AlignmentLine.Unspecified) {
-                                                layout(placeable.width, placeable.height) {
-                                                    placeable.placeRelative(0, 0)
-                                                }
-                                            } else {
-                                                // Trim Noto Nastaliq Urdu's huge built-in top ascent (1.904em)
-                                                // without clipping glyphs or dots, so it aligns dead-center with English.
-                                                val targetAsc = (urFontSize.toPx() * 0.90f).toInt()
-                                                val targetDesc = (urFontSize.toPx() * 0.44f).toInt()
-                                                layout(
-                                                    width = placeable.width,
-                                                    height = targetAsc + targetDesc,
-                                                    alignmentLines = mapOf(FirstBaseline to targetAsc),
-                                                ) {
-                                                    placeable.placeRelative(0, targetAsc - rawBaseline)
-                                                }
-                                            }
-                                        }
-                                        .alignByBaseline(),
+                                    maxLines = 2,
+                                    softWrap = true,
+                                    modifier = Modifier.weight(1f, fill = false),
                                 )
                             }
                         }
