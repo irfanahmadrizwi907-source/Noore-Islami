@@ -303,6 +303,16 @@ fun NoorApp(
                                 state = state,
                                 labels = labels,
                                 onToggleCompass = viewModel::toggleCompass,
+                                onUseMyLocation = {
+                                    viewModel.startLiveLocationTracking()
+                                    viewModel.refreshLiveLocation(
+                                        preferFresh = true,
+                                        locatingLabel = labels.locating,
+                                        doneLabel = labels.locationSet,
+                                        fallbackLabel = labels.allowLocationHint,
+                                    )
+                                },
+                                onBack = viewModel::navigateBack,
                             )
                             NoorScreen.MORE -> MoreScreen(
                                 state = state,

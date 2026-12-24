@@ -6,10 +6,12 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.hardware.GeomagneticField
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.display.DisplayManager
 import android.media.ExifInterface
 import android.location.Location
 import android.location.LocationListener
@@ -23,6 +25,8 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.OpenableColumns
+import android.view.Display
+import android.view.Surface
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.azaan.AzaanScheduler
@@ -79,9 +83,13 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
     private val magnetReading = FloatArray(3)
     private var hasAccel = false
     private var hasMagnet = false
+    private val displayManager = application.getSystemService(DisplayManager::class.java)
     private val rotationMatrix = FloatArray(9)
+    private val remappedRotationMatrix = FloatArray(9)
     private val orientationAngles = FloatArray(3)
     private var smoothedHeading: Float? = null
+    private var cachedDeclinationDeg: Float? = null
+    private var cachedDeclinationKey: Pair<Int, Int>? = null
     private var mediaPlayer: MediaPlayer? = null
     private var isPlayerPrepared = false
     private var activeLocationCancelSignal: CancellationSignal? = null
@@ -939,6 +947,17 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
             val source = if (hasVerifiedName) LocationSource.LIVE_GPS else LocationSource.UNVERIFIED
             val statusMsg = if (hasVerifiedName) doneLabel else "Location unverified · retry GPS"
             val countryCode = if (LiveLocationHelper.isWithinIndia(loc.latitude, loc.longitude)) "IN" else null
+            val gpsAccuracy = if (loc.hasAccuracy() && loc.accuracy.isFinite() && loc.accuracy > 0f) loc.accuracy else null
+            val altitude = if (loc.hasAltitude() && loc.altitude.isFinite()) loc.altitude else null
+            val declination = computeMagneticDeclination(loc.latitude, loc.longitude, altitude ?: 0.0)
+
+            _uiState.update {
+                it.copy(
+                    gpsAccuracyMeters = gpsAccuracy,
+                    userAltitudeMeters = altitude,
+                    magneticDeclinationDeg = declination,
+                )
+            }
 
             applyLiveLocationResult(
                 result = result,
@@ -1264,10 +1283,19 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
     fun toggleCompass(unavailableMessage: String) {
         if (_uiState.value.compassEnabled) {
             unregisterCompass()
-            _uiState.update { it.copy(compassEnabled = false, compassError = null) }
+            smoothedHeading = null
+            _uiState.update {
+                it.copy(
+                    compassEnabled = false,
+                    compassError = null,
+                    compassHeadingDeg = null,
+                    compassAccuracy = null,
+                )
+            }
             return
         }
 
+        smoothedHeading = null
         if (registerCompassListeners()) {
             _uiState.update { it.copy(compassEnabled = true, compassError = null) }
         } else {
@@ -1300,12 +1328,49 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
         sensorManager.unregisterListener(this)
     }
 
+    private fun computeMagneticDeclination(lat: Double, lon: Double, altitudeMeters: Double): Float {
+        val key = (lat * 10).toInt() to (lon * 10).toInt()
+        val cached = cachedDeclinationDeg
+        if (cached != null && cachedDeclinationKey == key) return cached
+        val declination = try {
+            GeomagneticField(
+                lat.toFloat(),
+                lon.toFloat(),
+                altitudeMeters.toFloat(),
+                System.currentTimeMillis(),
+            ).declination
+        } catch (_: Throwable) {
+            0f
+        }
+        cachedDeclinationKey = key
+        cachedDeclinationDeg = declination
+        return declination
+    }
+
+    private fun azimuthFromRotationMatrix(rawMatrix: FloatArray): Float? {
+        val rotation = try {
+            displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
+        } catch (_: Throwable) {
+            Surface.ROTATION_0
+        }
+        val (axisX, axisY) = when (rotation) {
+            Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
+            Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
+            Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
+            else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
+        }
+        val remappedOk = SensorManager.remapCoordinateSystem(rawMatrix, axisX, axisY, remappedRotationMatrix)
+        val matrixToUse = if (remappedOk) remappedRotationMatrix else rawMatrix
+        SensorManager.getOrientation(matrixToUse, orientationAngles)
+        val deg = Math.toDegrees(orientationAngles[0].toDouble()).toFloat()
+        return if (deg.isFinite()) deg else null
+    }
+
     override fun onSensorChanged(event: SensorEvent) {
-        val rawHeadingDeg: Float? = when (event.sensor.type) {
+        val rawMagneticDeg: Float? = when (event.sensor.type) {
             Sensor.TYPE_ROTATION_VECTOR -> {
                 SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
-                SensorManager.getOrientation(rotationMatrix, orientationAngles)
-                Math.toDegrees(orientationAngles[0].toDouble()).toFloat()
+                azimuthFromRotationMatrix(rotationMatrix)
             }
             Sensor.TYPE_ACCELEROMETER -> {
                 System.arraycopy(event.values, 0, accelReading, 0, 3)
@@ -1320,19 +1385,35 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
             else -> null
         }
 
-        if (rawHeadingDeg != null && rawHeadingDeg.isFinite()) {
-            val normalized = (rawHeadingDeg % 360f + 360f) % 360f
+        if (rawMagneticDeg != null && rawMagneticDeg.isFinite()) {
+            val stateSnap = _uiState.value
+            val declination = if (stateSnap.latitude != null && stateSnap.longitude != null) {
+                computeMagneticDeclination(
+                    stateSnap.latitude,
+                    stateSnap.longitude,
+                    stateSnap.userAltitudeMeters ?: 0.0,
+                )
+            } else {
+                0f
+            }
+            val trueNorthDeg = ((rawMagneticDeg + declination) % 360f + 360f) % 360f
             val prev = smoothedHeading
             val next = if (prev == null) {
-                normalized
+                trueNorthDeg
             } else {
-                var diff = normalized - prev
+                var diff = trueNorthDeg - prev
                 if (diff > 180f) diff -= 360f
                 if (diff < -180f) diff += 360f
-                ((prev + diff * 0.18f) % 360f + 360f) % 360f
+                ((prev + diff * 0.22f) % 360f + 360f) % 360f
             }
             smoothedHeading = next
-            _uiState.update { it.copy(compassHeadingDeg = next) }
+            _uiState.update {
+                it.copy(
+                    compassHeadingDeg = next,
+                    magneticDeclinationDeg = if (it.latitude != null && it.longitude != null) declination else null,
+                    compassAccuracy = if (it.compassAccuracy == null && event.accuracy >= 0) event.accuracy else it.compassAccuracy,
+                )
+            }
         }
     }
 
@@ -1340,11 +1421,16 @@ class NoorViewModel(application: Application) : AndroidViewModel(application), S
         if (!hasAccel || !hasMagnet) return null
         val ok = SensorManager.getRotationMatrix(rotationMatrix, null, accelReading, magnetReading)
         if (!ok) return null
-        SensorManager.getOrientation(rotationMatrix, orientationAngles)
-        return Math.toDegrees(orientationAngles[0].toDouble()).toFloat()
+        return azimuthFromRotationMatrix(rotationMatrix)
     }
 
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+        if (sensor == null) return
+        val relevant = sensor.type == Sensor.TYPE_ROTATION_VECTOR ||
+            sensor.type == Sensor.TYPE_MAGNETIC_FIELD
+        if (!relevant) return
+        _uiState.update { it.copy(compassAccuracy = accuracy) }
+    }
 
     override fun onCleared() {
         activeLocationJob?.cancel()

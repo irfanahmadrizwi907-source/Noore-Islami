@@ -586,8 +586,19 @@ object IslamicCalculations {
         return leadingEmpty to cells
     }
 
-    fun qiblaBearingDegrees(lat: Double, lon: Double): Double =
-        Qibla(Coordinates(lat, lon)).direction
+    const val KAABA_LAT = 21.422487
+    const val KAABA_LON = 39.826206
+
+    fun qiblaBearingDegrees(lat: Double, lon: Double): Double {
+        val phi1 = Math.toRadians(lat)
+        val phi2 = Math.toRadians(KAABA_LAT)
+        val deltaLambda = Math.toRadians(KAABA_LON - lon)
+        val y = kotlin.math.sin(deltaLambda)
+        val x = kotlin.math.cos(phi1) * kotlin.math.tan(phi2) -
+            kotlin.math.sin(phi1) * kotlin.math.cos(deltaLambda)
+        val deg = Math.toDegrees(kotlin.math.atan2(y, x))
+        return (deg % 360.0 + 360.0) % 360.0
+    }
 
     fun formatTimeHM(millis: Long?, timeZone: TimeZone = TimeZone.getDefault()): String {
         if (millis == null) return "—"
