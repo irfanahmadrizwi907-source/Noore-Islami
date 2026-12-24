@@ -1,5 +1,9 @@
 package com.example.reminder
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -11,9 +15,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,20 +39,36 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.R
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+private tailrec fun Context?.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 /**
- * Daily Reminder card. Everyone sees the newest post.
- * Only you can post: long-press the "DAILY REMINDER" label, log in with your admin account.
+ * Daily Reminder card. Everyone sees the newest post live from Firestore.
+ * Only the verified owner account can post: long-press "DAILY REMINDER" and sign in with Google.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -54,7 +80,10 @@ fun DailyReminderCard(
     val post by vm.post.collectAsStateWithLifecycle()
     var showLogin by remember { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
+    var googleSignInBusy by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(ctx) { CredentialManager.create(ctx) }
     val shape = RoundedCornerShape(28.dp)
 
     LaunchedEffect(vm.message) {
@@ -72,23 +101,35 @@ fun DailyReminderCard(
             .border(1.dp, Color(0x3337A07A), shape)
             .padding(24.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             Text(
                 "DAILY REMINDER",
                 color = Color(0xFF6FA88A),
                 fontSize = 13.sp,
                 letterSpacing = 2.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.combinedClickable(
-                    onClick = {},
-                    onLongClick = { if (vm.isAdmin) showEditor = true else showLogin = true },
-                ),
+                modifier = Modifier
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = { if (vm.isAdmin) showEditor = true else showLogin = true },
+                    )
+                    .padding(vertical = 6.dp)
+                    .testTag("daily_reminder_header"),
             )
             if (vm.isAdmin) {
-                TextButton(onClick = { showEditor = true }) { Text("Edit", color = Color(0xFF6FA88A)) }
+                TextButton(
+                    onClick = { showEditor = true },
+                    modifier = Modifier.testTag("daily_reminder_edit_button"),
+                ) {
+                    Text("Edit", color = Color(0xFF6FA88A))
+                }
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
         val p = post
         if (p == null) {
             Text("No reminder yet.", color = Color(0xFFB9C4BF), fontSize = 16.sp)
@@ -110,55 +151,162 @@ fun DailyReminderCard(
     }
 
     if (showLogin) {
-        var email by remember { mutableStateOf("") }
-        var pass by remember { mutableStateOf("") }
         AlertDialog(
-            onDismissRequest = { showLogin = false },
-            title = { Text("Admin login") },
+            onDismissRequest = { if (!googleSignInBusy && !vm.busy) showLogin = false },
+            title = { Text("Admin Access") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "Sign in with your Google account (${DailyReminderRepo.ADMIN_EMAIL}) to publish or edit today's live reminder for all users.",
+                        fontSize = 14.sp,
+                    )
+                    Button(
+                        onClick = {
+                            val activity = ctx.findActivity()
+                            if (activity == null) {
+                                vm.reportError("Unable to launch Google Sign-In without an Activity.")
+                                return@Button
+                            }
+                            val clientId = try {
+                                ctx.getString(R.string.default_web_client_id)
+                            } catch (_: Exception) {
+                                ""
+                            }
+                            if (clientId.isBlank()) {
+                                vm.reportError("Google Sign-In client ID not found in configuration.")
+                                return@Button
+                            }
+                            googleSignInBusy = true
+                            scope.launch {
+                                try {
+                                    val signInOption = GetSignInWithGoogleOption.Builder(
+                                        serverClientId = clientId,
+                                    ).build()
+                                    val request = GetCredentialRequest.Builder()
+                                        .addCredentialOption(signInOption)
+                                        .build()
+                                    val cred = credentialManager.getCredential(activity, request).credential
+                                    if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                                        val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                                        vm.completeGoogleSignIn(token, credentialManager) {
+                                            showLogin = false
+                                            showEditor = true
+                                        }
+                                    } else {
+                                        vm.reportError("Unexpected credential type.")
+                                    }
+                                } catch (e: GetCredentialCancellationException) {
+                                    Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Log.e("Auth", "Google Sign-In failed", e)
+                                    vm.reportError(e.localizedMessage ?: "Google Sign-In failed.")
+                                } finally {
+                                    googleSignInBusy = false
+                                }
+                            }
+                        },
+                        enabled = !googleSignInBusy && !vm.busy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("admin_google_signin_button"),
+                    ) {
+                        if (googleSignInBusy || vm.busy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Text("Sign in with Google")
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(
+                    onClick = { showLogin = false },
+                    enabled = !googleSignInBusy && !vm.busy,
+                ) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    if (showEditor && vm.isAdmin) {
+        var arabic by remember(post?.date, post?.arabic) { mutableStateOf(post?.arabic.orEmpty()) }
+        var translation by remember(post?.date, post?.translation) { mutableStateOf(post?.translation.orEmpty()) }
+        var reference by remember(post?.date, post?.reference) { mutableStateOf(post?.reference.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { if (!vm.busy) showEditor = false },
+            title = { Text("Post for ${DailyReminderRepo.today()}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true)
+                    if (vm.adminEmail.isNotBlank()) {
+                        Text(
+                            "Signed in: ${vm.adminEmail}",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     OutlinedTextField(
-                        pass, { pass = it }, label = { Text("Password") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
+                        value = arabic,
+                        onValueChange = { arabic = it },
+                        label = { Text("Arabic text") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth().testTag("daily_reminder_arabic_input"),
+                    )
+                    OutlinedTextField(
+                        value = translation,
+                        onValueChange = { translation = it },
+                        label = { Text("Translation") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth().testTag("daily_reminder_translation_input"),
+                    )
+                    OutlinedTextField(
+                        value = reference,
+                        onValueChange = { reference = it },
+                        label = { Text("Reference (e.g. Quran 2:152)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("daily_reminder_reference_input"),
+                    )
+                    Text(
+                        "Verify the text against a trusted source before posting. Posting again today updates today's live post.",
+                        fontSize = 12.sp,
                     )
                 }
             },
             confirmButton = {
                 TextButton(
                     enabled = !vm.busy,
-                    onClick = { vm.login(email, pass) { showLogin = false; showEditor = true } },
-                ) { Text("Login") }
-            },
-            dismissButton = { TextButton(onClick = { showLogin = false }) { Text("Cancel") } },
-        )
-    }
-
-    if (showEditor && vm.isAdmin) {
-        var arabic by remember { mutableStateOf(post?.arabic.orEmpty()) }
-        var translation by remember { mutableStateOf(post?.translation.orEmpty()) }
-        var reference by remember { mutableStateOf(post?.reference.orEmpty()) }
-        AlertDialog(
-            onDismissRequest = { showEditor = false },
-            title = { Text("Post for ${DailyReminderRepo.today()}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(arabic, { arabic = it }, label = { Text("Arabic text") }, minLines = 2)
-                    OutlinedTextField(translation, { translation = it }, label = { Text("Translation") }, minLines = 2)
-                    OutlinedTextField(reference, { reference = it }, label = { Text("Reference (e.g. Quran 2:152)") }, singleLine = true)
-                    Text("Verify the text against a trusted source before posting. Posting again today replaces today's post.", fontSize = 12.sp)
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !vm.busy,
                     onClick = { vm.publish(arabic, translation, reference) { showEditor = false } },
-                ) { Text("Post") }
+                    modifier = Modifier.testTag("daily_reminder_post_button"),
+                ) {
+                    Text("Post")
+                }
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { vm.logout(); showEditor = false }) { Text("Logout") }
-                    TextButton(onClick = { showEditor = false }) { Text("Cancel") }
+                    TextButton(
+                        enabled = !vm.busy,
+                        onClick = {
+                            vm.logout(credentialManager)
+                            showEditor = false
+                        },
+                        modifier = Modifier.testTag("daily_reminder_logout_button"),
+                    ) {
+                        Text("Logout")
+                    }
+                    TextButton(
+                        enabled = !vm.busy,
+                        onClick = { showEditor = false },
+                    ) {
+                        Text("Cancel")
+                    }
                 }
             },
         )

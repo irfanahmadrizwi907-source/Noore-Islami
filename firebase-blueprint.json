@@ -1,0 +1,58 @@
+{
+  "entities": {
+    "DailyReminderPost": {
+      "title": "DailyReminderPost",
+      "description": "A single Islamic daily reminder published by the verified app owner for all Noor-e-Islam users.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Publication date in yyyy-MM-dd format matching the document ID."
+        },
+        "arabic": {
+          "type": "string",
+          "description": "Arabic verse, dua, or reminder text (1 to 600 characters)."
+        },
+        "translation": {
+          "type": "string",
+          "description": "Optional English/Urdu translation (0 to 600 characters)."
+        },
+        "reference": {
+          "type": "string",
+          "description": "Verified Islamic source reference, e.g. Quran 2:152 (1 to 100 characters)."
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the verified admin who published the reminder."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the reminder was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the reminder was last updated."
+        }
+      },
+      "required": [
+        "date",
+        "arabic",
+        "translation",
+        "reference",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/daily_reminders/{dateId}": {
+      "schema": {
+        "$ref": "#/entities/DailyReminderPost"
+      },
+      "description": "Publicly readable daily Islamic reminder keyed by yyyy-MM-dd date; writable only by the verified owner email."
+    }
+  }
+}

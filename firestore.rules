@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'irfanahmadrizwi907@gmail.com';
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidDateId(dateId) {
+      return dateId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidDailyReminder(data) {
+      return data.keys().hasAll([
+          'date', 'arabic', 'translation', 'reference', 'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'date', 'arabic', 'translation', 'reference', 'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.date is string
+        && data.arabic is string && data.arabic.size() >= 1 && data.arabic.size() <= 600
+        && data.translation is string && data.translation.size() <= 600
+        && data.reference is string && data.reference.size() >= 1 && data.reference.size() <= 100
+        && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt <= request.time;
+    }
+
+    // Public broadcast daily Islamic reminder (no PII).
+    // Anyone with the app installed can read live updates; only verified owner email can write.
+    match /daily_reminders/{dateId} {
+      allow get, list: if true;
+
+      allow create: if isAdmin()
+        && isValidDateId(dateId)
+        && isValidDailyReminder(incoming())
+        && incoming().date == dateId
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt <= request.time;
+
+      allow update: if isAdmin()
+        && isValidDateId(dateId)
+        && isValidDailyReminder(incoming())
+        && incoming().date == existing().date
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'arabic', 'translation', 'reference', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidDateId(dateId);
+    }
+  }
+}
