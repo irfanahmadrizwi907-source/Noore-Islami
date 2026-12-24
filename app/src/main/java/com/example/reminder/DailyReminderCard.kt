@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +53,8 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
@@ -84,6 +88,7 @@ fun DailyReminderCard(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(ctx) { CredentialManager.create(ctx) }
+    val webClientId = stringResource(R.string.default_web_client_id)
     val shape = RoundedCornerShape(28.dp)
 
     LaunchedEffect(vm.message) {
@@ -106,20 +111,25 @@ fun DailyReminderCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                "DAILY REMINDER",
-                color = Color(0xFF6FA88A),
-                fontSize = 13.sp,
-                letterSpacing = 2.sp,
-                fontWeight = FontWeight.Medium,
+            Box(
                 modifier = Modifier
+                    .heightIn(min = 48.dp)
                     .combinedClickable(
                         onClick = {},
                         onLongClick = { if (vm.isAdmin) showEditor = true else showLogin = true },
                     )
-                    .padding(vertical = 6.dp)
+                    .padding(end = 12.dp)
                     .testTag("daily_reminder_header"),
-            )
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    "DAILY REMINDER",
+                    color = Color(0xFF6FA88A),
+                    fontSize = 13.sp,
+                    letterSpacing = 2.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
             if (vm.isAdmin) {
                 TextButton(
                     onClick = { showEditor = true },
@@ -167,12 +177,7 @@ fun DailyReminderCard(
                                 vm.reportError("Unable to launch Google Sign-In without an Activity.")
                                 return@Button
                             }
-                            val clientId = try {
-                                ctx.getString(R.string.default_web_client_id)
-                            } catch (_: Exception) {
-                                ""
-                            }
-                            if (clientId.isBlank()) {
+                            if (webClientId.isBlank()) {
                                 vm.reportError("Google Sign-In client ID not found in configuration.")
                                 return@Button
                             }
@@ -180,7 +185,7 @@ fun DailyReminderCard(
                             scope.launch {
                                 try {
                                     val signInOption = GetSignInWithGoogleOption.Builder(
-                                        serverClientId = clientId,
+                                        serverClientId = webClientId,
                                     ).build()
                                     val request = GetCredentialRequest.Builder()
                                         .addCredentialOption(signInOption)
@@ -197,6 +202,13 @@ fun DailyReminderCard(
                                     }
                                 } catch (e: GetCredentialCancellationException) {
                                     Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
+                                    vm.reportError("Sign-in cancelled or blocked. If this APK was built on GitHub/Release, add its SHA-1 in Firebase Console.")
+                                } catch (e: NoCredentialException) {
+                                    Log.w("Auth", "No Google credential available: ${e.message}", e)
+                                    vm.reportError("No Google account found on this device, or APK SHA-1 does not match Firebase.")
+                                } catch (e: GetCredentialException) {
+                                    Log.e("Auth", "Credential Manager error: ${e.type} - ${e.message}", e)
+                                    vm.reportError(e.errorMessage?.toString() ?: e.localizedMessage ?: "Google Sign-In failed (${e.type}).")
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
