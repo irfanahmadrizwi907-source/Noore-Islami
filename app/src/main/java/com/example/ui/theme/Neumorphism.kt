@@ -1,20 +1,26 @@
 package com.example.ui.theme
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
@@ -269,5 +275,36 @@ fun NeuButton(
             .then(look)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
         content = content,
+    )
+}
+
+fun Modifier.softNeumorphic(
+    shape: Shape = RoundedCornerShape(20.dp),
+    backgroundColor: Color = Color(0xFFE8F0E9),
+    elevation: Dp = 8.dp
+): Modifier = this
+    .shadow(
+        elevation = elevation,
+        shape = shape,
+        ambientColor = Color(0xFFB5C2B7),
+        spotColor = Color(0xFFB5C2B7)
+    )
+    .background(backgroundColor, shape)
+
+@Composable
+fun SoftInsetBox(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xFFDCE6DE))
+            .border(
+                1.dp,
+                Color(0xFFD2DDD4),
+                RoundedCornerShape(20.dp)
+            ),
+        content = content
     )
 }
