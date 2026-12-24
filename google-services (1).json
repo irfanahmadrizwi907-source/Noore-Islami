@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "654570117656",
+    "project_id": "noor-e-islam-51acb",
+    "storage_bucket": "noor-e-islam-51acb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:654570117656:android:2feb1392312ae1235b816d",
+        "android_client_info": {
+          "package_name": "com.aistudio.nooreislam.qrzkam"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "654570117656-ir1pfpdqqkgvl0s0h6m80rd1r6i4058u.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.nooreislam.qrzkam",
+            "certificate_hash": "a19c73629cc9d4f6eb8d1478f90edd4bfe037c30"
+          }
+        },
+        {
+          "client_id": "654570117656-stdmhs33vg2bh9chnf469b4t61cnn738.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyApMZzMRQm2qfqFWY4NNWUzGMHS4tyGaoU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "654570117656-stdmhs33vg2bh9chnf469b4t61cnn738.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
