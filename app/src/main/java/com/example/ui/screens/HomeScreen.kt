@@ -56,10 +56,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.FirstBaseline
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -365,54 +362,62 @@ fun HomeScreen(
                             }
                         }
 
-                        // Combined English + Urdu Weekday pill
+                        // Combined English + Urdu Weekday pill (single horizontal line across all Android versions)
                         val isLongWeekday = weekdayEn.length >= 8
-                        val enFontSize = if (isLongWeekday) 13.5.sp else 15.sp
-                        val urFontSize = if (isLongWeekday) 16.sp else 17.5.sp
+                        val enFontSize = if (isLongWeekday) 13.sp else 14.5.sp
+                        val urFontSize = if (isLongWeekday) 17.sp else 18.5.sp
                         val cleanPlatformStyle = PlatformTextStyle(includeFontPadding = false)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(DefaultPillBackground)
+                                .heightIn(min = 38.dp)
+                                .background(DefaultPillBackground, shape = RoundedCornerShape(99.dp))
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Row(
-                                modifier = Modifier.heightIn(min = 52.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(if (isLongWeekday) 5.dp else 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(
+                                    space = if (isLongWeekday) 4.dp else 5.dp,
+                                    alignment = Alignment.CenterHorizontally,
+                                ),
                             ) {
                                 Text(
                                     text = weekdayEn,
                                     fontFamily = DigitalFontFamily,
                                     fontWeight = FontWeight.Black,
                                     fontSize = enFontSize,
+                                    lineHeight = enFontSize,
                                     letterSpacing = 0.sp,
                                     color = DefaultPillText,
                                     style = TextStyle(platformStyle = cleanPlatformStyle),
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1.3f, fill = false),
+                                    modifier = Modifier.weight(1f, fill = false),
                                 )
                                 Text(
                                     text = "·",
                                     fontFamily = DigitalFontFamily,
                                     fontWeight = FontWeight.Black,
                                     fontSize = enFontSize,
+                                    lineHeight = enFontSize,
                                     color = DefaultPillText.copy(alpha = 0.65f),
                                     style = TextStyle(platformStyle = cleanPlatformStyle),
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                                 Text(
                                     text = weekdayUr,
                                     fontFamily = NastaliqFontFamily,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Normal,
                                     fontSize = urFontSize,
-                                    lineHeight = 36.sp,
                                     color = DefaultPillText,
-                                    maxLines = 2,
-                                    softWrap = true,
-                                    modifier = Modifier.weight(1f, fill = false),
+                                    style = TextStyle(platformStyle = cleanPlatformStyle),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Visible,
                                 )
                             }
                         }
@@ -970,27 +975,8 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val urduLabelSize = 13.5.sp
+                        val urduLabelSize = 14.5.sp
                         val urduLabelStyle = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                        val urduTrimModifier = Modifier.layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints)
-                            val rawBaseline = placeable[FirstBaseline]
-                            if (rawBaseline == AlignmentLine.Unspecified) {
-                                layout(placeable.width, placeable.height) {
-                                    placeable.placeRelative(0, 0)
-                                }
-                            } else {
-                                val targetAsc = (urduLabelSize.toPx() * 0.92f).toInt()
-                                val targetDesc = (urduLabelSize.toPx() * 0.48f).toInt()
-                                layout(
-                                    width = placeable.width,
-                                    height = targetAsc + targetDesc,
-                                    alignmentLines = mapOf(FirstBaseline to targetAsc),
-                                ) {
-                                    placeable.placeRelative(0, targetAsc - rawBaseline)
-                                }
-                            }
-                        }
 
                         Column(
                             modifier = Modifier.weight(1f),
@@ -1001,12 +987,13 @@ fun HomeScreen(
                                 Text(
                                     text = "سحری",
                                     fontFamily = NastaliqFontFamily,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Normal,
                                     fontSize = urduLabelSize,
                                     color = colors.accColor,
                                     style = urduLabelStyle,
                                     maxLines = 1,
-                                    modifier = urduTrimModifier.testTag("home_sehri_urdu_label"),
+                                    softWrap = false,
+                                    modifier = Modifier.testTag("home_sehri_urdu_label"),
                                 )
                             }
                             Box(
@@ -1061,12 +1048,13 @@ fun HomeScreen(
                                 Text(
                                     text = "افطار",
                                     fontFamily = NastaliqFontFamily,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Normal,
                                     fontSize = urduLabelSize,
                                     color = iftarTimeColor,
                                     style = urduLabelStyle,
                                     maxLines = 1,
-                                    modifier = urduTrimModifier.testTag("home_iftar_urdu_label"),
+                                    softWrap = false,
+                                    modifier = Modifier.testTag("home_iftar_urdu_label"),
                                 )
                             }
                             Box(

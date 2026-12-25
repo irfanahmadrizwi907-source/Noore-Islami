@@ -18,8 +18,9 @@ val DigitalFontFamily = FontFamily(
     Font(R.font.oxanium, FontWeight.Normal),
 )
 
+// Full bundled Jameel Noori Nastaleeq font for consistent Urdu rendering across all Android versions
 val NastaliqFontFamily = FontFamily(
-    Font(R.font.noto_nastaliq_urdu, FontWeight.Normal),
+    Font(R.font.jameel_noori_nastaleeq_regular, FontWeight.Normal),
 )
 
 // Classic Quranic Naskh Arabic font with crisp diacritics (harakat/tashkeel)
