@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -75,7 +76,7 @@ fun HijriCalendarScreen(
     labels: LocalizedLabels,
     onBack: () -> Unit,
 ) {
-    val colors = NoorThemeValues.colors
+    val colors = NoorThemeValues.tokens.colors
     val activeTimeZone = remember(state.timeZoneId) { TimeZone.getTimeZone(state.timeZoneId) }
 
     val todayCal = remember(state.nowMillis / 3_600_000L, state.timeZoneId) {
@@ -136,10 +137,10 @@ fun HijriCalendarScreen(
     }
 
     val sundayRed = if (colors.isDark) Color(0xFFFF7A7A) else Color(0xFFC62828)
-    val fridayGreen = if (colors.isDark) Color(0xFF66D195) else Color(0xFF1B6B43)
-    val festivalColor = if (colors.isDark) Color(0xFF6EE7B7) else Color(0xFF136F43)
+    val fridayGreen = colors.accColor
+    val festivalColor = colors.accColor
     val chandRaatColor = if (colors.isDark) Color(0xFF7DD3FC) else Color(0xFF0277BD)
-    val ursColor = if (colors.isDark) Color(0xFFE0B86A) else Color(0xFF9C6B1F)
+    val ursColor = if (colors.isDark) colors.goldColor else lerp(colors.goldColor, colors.inkColor, 0.30f)
     val nationalColor = if (colors.isDark) Color(0xFFFF9A8B) else Color(0xFFC2413B)
 
     fun eventColor(type: CalendarEventType): Color = when (type) {

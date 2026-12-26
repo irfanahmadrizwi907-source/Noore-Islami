@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -47,6 +48,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -90,7 +92,7 @@ fun QuranScreen(
     labels: LocalizedLabels,
     onSelectLastReadAyah: (Int) -> Unit,
 ) {
-    val colors = NoorThemeValues.colors
+    val colors = NoorThemeValues.tokens.colors
     var query by remember { mutableStateOf("") }
 
     val selectedAyah = remember(state.lastReadAyah) {
@@ -110,11 +112,11 @@ fun QuranScreen(
         }
     }
 
-    val frameGreen = if (colors.isDark) Color(0xFF4F9A6E) else Color(0xFF2E8B57)
+    val frameGreen = colors.accColor
     val frameGold = colors.goldColor
-    val mushafBg = if (colors.isDark) colors.cardColor else Color(0xFFFDF8EA)
-    val bannerTint = if (colors.isDark) frameGreen.copy(alpha = 0.25f) else Color(0xFFC9EFD2)
-    val activeHighlight = if (colors.isDark) frameGreen.copy(alpha = 0.28f) else Color(0xFFC5E3CA)
+    val mushafBg = colors.cardColor
+    val bannerTint = frameGreen.copy(alpha = if (colors.isDark) 0.25f else 0.16f)
+    val activeHighlight = frameGreen.copy(alpha = if (colors.isDark) 0.28f else 0.18f)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -305,7 +307,7 @@ fun QuranScreen(
                             fontFamily = NastaliqFontFamily,
                             fontSize = 21.sp,
                             lineHeight = 34.sp,
-                            color = if (colors.isDark) colors.inkColor else Color(0xFF1F3B29),
+                            color = colors.inkColor,
                         )
                     }
                 }
@@ -376,7 +378,7 @@ fun QuranScreen(
                                             fontFamily = NastaliqFontFamily,
                                             fontSize = 13.sp,
                                             lineHeight = 18.sp,
-                                            color = if (isSelected) Color.White else colors.inkColor,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else colors.inkColor,
                                         )
                                     }
                                 }
@@ -402,7 +404,7 @@ fun QuranScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("quran_selected_ayah_card"),
-            surfaceColor = if (colors.isDark) colors.cardColor else Color(0xFFF6E8C7),
+            surfaceColor = if (colors.isDark) colors.cardColor else lerp(colors.cardColor, colors.goldColor, 0.16f),
             contentPadding = PaddingValues(16.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

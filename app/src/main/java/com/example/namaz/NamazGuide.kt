@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -61,29 +63,14 @@ import com.example.ui.theme.NunitoFontFamily
  * - Jumu'ah preparation banners + disclaimer footer.
  */
 
-private val DEEP = Color(0xFF0F3D2E)
-private val MID = Color(0xFF1E5A45)
-private val GOLD = Color(0xFFD4AF5A)
-private val GOLD_LIGHT = Color(0xFFF6E7B8)
-private val CREAM = Color(0xFFFBF7EC)
-private val PARCHMENT = Color(0xFFF7F2E4)
-private val GREEN_SOFT = Color(0xFFDDEBDD)
-private val INK_DARK = Color(0xFF1F2A24)
-private val DARK_BG = Color(0xFF0E1F19)
-private val DARK_SURFACE = Color(0xFF152C24)
-private val DARK_CARD = Color(0xFF1B362D)
-private val DARK_INK = Color(0xFFF3ECE0)
-private val DARK_MINT = Color(0xFF9EE3BE)
-
 @Composable
 fun NamazGuide(
     modifier: Modifier = Modifier,
-    card: Color = if (NoorThemeValues.colors.isDark) DARK_CARD else CREAM,
-    ink: Color = if (NoorThemeValues.colors.isDark) DARK_INK else INK_DARK,
-    accent: Color = if (NoorThemeValues.colors.isDark) GOLD_LIGHT else DEEP,
+    card: Color = NoorThemeValues.tokens.colors.cardColor,
+    ink: Color = NoorThemeValues.tokens.colors.inkColor,
+    accent: Color = NoorThemeValues.tokens.colors.accColor,
     arabicFont: FontFamily = ArabicQuranFontFamily,
 ) {
-    val isDark = NoorThemeValues.colors.isDark
     var lang by rememberSaveable { mutableStateOf(GuideLanguage.URDU) }
     val bodyFont = if (lang == GuideLanguage.URDU) NastaliqFontFamily else NunitoFontFamily
     val direction = if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -128,13 +115,14 @@ fun NamazGuide(
 
 @Composable
 private fun GuideLanguageBar(selected: GuideLanguage, onSelect: (GuideLanguage) -> Unit) {
-    val isDark = NoorThemeValues.colors.isDark
+    val colors = NoorThemeValues.tokens.colors
+    val onAcc = MaterialTheme.colorScheme.onPrimary
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(if (isDark) DARK_SURFACE else CREAM)
-            .border(1.2.dp, GOLD.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+            .background(colors.cardColor)
+            .border(1.2.dp, colors.goldColor.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
             .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -142,12 +130,12 @@ private fun GuideLanguageBar(selected: GuideLanguage, onSelect: (GuideLanguage) 
         GuideLanguage.entries.forEach { option ->
             val isActive = option == selected
             val bg by animateColorAsState(
-                targetValue = if (isActive) (if (isDark) GOLD else DEEP) else Color.Transparent,
+                targetValue = if (isActive) colors.accColor else Color.Transparent,
                 animationSpec = spring(),
                 label = "guide_lang_bg",
             )
             val fg by animateColorAsState(
-                targetValue = if (isActive) (if (isDark) DEEP else GOLD_LIGHT) else (if (isDark) GOLD_LIGHT else DEEP),
+                targetValue = if (isActive) onAcc else colors.inkColor,
                 animationSpec = spring(),
                 label = "guide_lang_fg",
             )
@@ -160,7 +148,7 @@ private fun GuideLanguageBar(selected: GuideLanguage, onSelect: (GuideLanguage) 
                     .background(bg)
                     .border(
                         width = if (isActive) 1.dp else 0.dp,
-                        color = if (isActive) GOLD else Color.Transparent,
+                        color = if (isActive) colors.accColor else Color.Transparent,
                         shape = RoundedCornerShape(14.dp),
                     )
                     .clickable(
@@ -187,12 +175,14 @@ private fun GuideLanguageBar(selected: GuideLanguage, onSelect: (GuideLanguage) 
 
 @Composable
 private fun HeaderBanner(lang: GuideLanguage, bodyFont: FontFamily) {
+    val colors = NoorThemeValues.tokens.colors
+    val onAcc = MaterialTheme.colorScheme.onPrimary
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(26.dp))
-            .background(Brush.verticalGradient(listOf(MID, DEEP)))
-            .border(1.5.dp, GOLD, RoundedCornerShape(26.dp))
+            .background(Brush.verticalGradient(listOf(colors.accColor, lerp(colors.accColor, colors.inkColor, 0.25f))))
+            .border(1.5.dp, colors.goldColor, RoundedCornerShape(26.dp))
             .padding(horizontal = 20.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -200,7 +190,7 @@ private fun HeaderBanner(lang: GuideLanguage, bodyFont: FontFamily) {
         Spacer(Modifier.height(4.dp))
         Text(
             text = NamazCopy.headerTitle.get(lang),
-            color = GOLD_LIGHT,
+            color = onAcc,
             fontFamily = bodyFont,
             fontSize = if (lang == GuideLanguage.URDU) 24.sp else 21.sp,
             lineHeight = if (lang == GuideLanguage.URDU) 42.sp else 28.sp,
@@ -210,7 +200,7 @@ private fun HeaderBanner(lang: GuideLanguage, bodyFont: FontFamily) {
         Spacer(Modifier.height(2.dp))
         Text(
             text = NamazCopy.headerSub.get(lang),
-            color = GOLD,
+            color = onAcc.copy(alpha = 0.85f),
             fontFamily = bodyFont,
             fontSize = if (lang == GuideLanguage.URDU) 14.sp else 12.5.sp,
             lineHeight = if (lang == GuideLanguage.URDU) 26.sp else 18.sp,
@@ -231,17 +221,16 @@ private fun NamazKaTarikaPoster(
     accent: Color,
     arabicFont: FontFamily,
 ) {
-    val isDark = NoorThemeValues.colors.isDark
+    val colors = NoorThemeValues.tokens.colors
+    val onAcc = MaterialTheme.colorScheme.onPrimary
+    val accDeep = lerp(colors.accColor, colors.inkColor, 0.20f)
     val posterShape = RoundedCornerShape(26.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(posterShape)
-            .background(
-                if (isDark) Brush.verticalGradient(listOf(DARK_BG, DARK_SURFACE, DARK_BG))
-                else Brush.verticalGradient(listOf(PARCHMENT, CREAM, PARCHMENT)),
-            )
-            .border(2.dp, GOLD, posterShape),
+            .background(Brush.verticalGradient(listOf(colors.bgColor, colors.cardColor, colors.bgColor)))
+            .border(2.dp, colors.goldColor, posterShape),
     ) {
         // Decorative top-left & top-right arabesque corners + hanging golden lanterns
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -285,7 +274,7 @@ private fun NamazKaTarikaPoster(
             // Main Poster Headline
             Text(
                 text = NamazCopy.posterTitle.get(lang),
-                color = if (isDark) GOLD_LIGHT else DEEP,
+                color = colors.inkColor,
                 fontFamily = bodyFont,
                 fontSize = if (lang == GuideLanguage.URDU) 27.sp else 22.sp,
                 lineHeight = if (lang == GuideLanguage.URDU) 48.sp else 30.sp,
@@ -298,14 +287,14 @@ private fun NamazKaTarikaPoster(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(Brush.horizontalGradient(listOf(DEEP, MID, DEEP)))
-                    .border(1.2.dp, GOLD, RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(accDeep, colors.accColor, accDeep)))
+                    .border(1.2.dp, colors.goldColor, RoundedCornerShape(50))
                     .padding(horizontal = 18.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = NamazCopy.posterSub.get(lang),
-                    color = GOLD_LIGHT,
+                    color = onAcc,
                     fontFamily = bodyFont,
                     fontSize = if (lang == GuideLanguage.URDU) 13.5.sp else 11.5.sp,
                     lineHeight = if (lang == GuideLanguage.URDU) 24.sp else 16.sp,
@@ -331,7 +320,7 @@ private fun NamazKaTarikaPoster(
                 )
                 Text(
                     text = NamazCopy.ayahRef.get(lang),
-                    color = if (isDark) DARK_MINT else MID,
+                    color = colors.accColor,
                     fontFamily = bodyFont,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -355,23 +344,22 @@ private fun NamazKaTarikaPoster(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
                     .background(
-                        if (isDark) Brush.verticalGradient(listOf(DARK_CARD, DARK_SURFACE))
-                        else Brush.verticalGradient(listOf(GOLD_LIGHT.copy(alpha = 0.42f), Color.White.copy(alpha = 0.85f))),
+                        Brush.verticalGradient(listOf(lerp(colors.cardColor, colors.goldColor, 0.14f), colors.cardColor)),
                     )
-                    .border(1.2.dp, GOLD, RoundedCornerShape(18.dp))
+                    .border(1.2.dp, colors.goldColor, RoundedCornerShape(18.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(DEEP)
-                        .border(1.dp, GOLD, RoundedCornerShape(50))
+                        .background(colors.accColor)
+                        .border(1.dp, colors.goldColor, RoundedCornerShape(50))
                         .padding(horizontal = 20.dp, vertical = 4.dp),
                 ) {
                     Text(
                         text = NamazCopy.niyatLabel.get(lang),
-                        color = GOLD_LIGHT,
+                        color = onAcc,
                         fontFamily = bodyFont,
                         fontSize = if (lang == GuideLanguage.URDU) 15.sp else 13.sp,
                         fontWeight = FontWeight.Bold,
@@ -481,12 +469,12 @@ private fun PosterStepCard(
     arabicFont: FontFamily,
     wide: Boolean,
 ) {
-    val isDark = NoorThemeValues.colors.isDark
+    val colors = NoorThemeValues.tokens.colors
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
-            .background(if (isDark) card else Color.White.copy(alpha = 0.88f))
-            .border(1.dp, GOLD.copy(alpha = 0.72f), RoundedCornerShape(18.dp))
+            .background(card)
+            .border(1.dp, colors.goldColor.copy(alpha = 0.72f), RoundedCornerShape(18.dp))
             .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -547,7 +535,7 @@ private fun PosterStepCard(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = translit,
-                            color = if (isDark) DARK_MINT else MID,
+                            color = colors.accColor,
                             fontFamily = NunitoFontFamily,
                             fontSize = 11.5.sp,
                             lineHeight = 16.5.sp,
@@ -578,7 +566,7 @@ private fun PosterStepCard(
             if (translit.isNotBlank()) {
                 Text(
                     text = translit,
-                    color = if (isDark) DARK_MINT else MID,
+                    color = colors.accColor,
                     fontFamily = NunitoFontFamily,
                     fontSize = 10.5.sp,
                     lineHeight = 14.sp,
@@ -615,15 +603,16 @@ private fun ArkanFooterBox(
     ink: Color,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = NoorThemeValues.colors.isDark
+    val colors = NoorThemeValues.tokens.colors
+    val onAcc = MaterialTheme.colorScheme.onPrimary
+    val onGold = MaterialTheme.colorScheme.onSecondary
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(
-                if (isDark) Brush.verticalGradient(listOf(DARK_CARD, DARK_SURFACE))
-                else Brush.verticalGradient(listOf(GOLD_LIGHT.copy(alpha = 0.40f), CREAM)),
+                Brush.verticalGradient(listOf(lerp(colors.cardColor, colors.goldColor, 0.14f), colors.cardColor)),
             )
-            .border(1.2.dp, GOLD, RoundedCornerShape(16.dp)),
+            .border(1.2.dp, colors.goldColor, RoundedCornerShape(16.dp)),
     ) {
         MosqueFooterSilhouette(
             modifier = Modifier
@@ -638,12 +627,12 @@ private fun ArkanFooterBox(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(DEEP)
+                    .background(colors.accColor)
                     .padding(horizontal = 14.dp, vertical = 4.dp),
             ) {
                 Text(
                     text = NamazCopy.arkanHeader.get(lang),
-                    color = GOLD_LIGHT,
+                    color = onAcc,
                     fontFamily = bodyFont,
                     fontSize = if (lang == GuideLanguage.URDU) 13.sp else 11.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -659,11 +648,11 @@ private fun ArkanFooterBox(
                         modifier = Modifier
                             .size(18.dp)
                             .clip(CircleShape)
-                            .background(GOLD)
-                            .border(1.dp, DEEP, CircleShape),
+                            .background(colors.goldColor)
+                            .border(1.dp, colors.inkColor.copy(alpha = 0.35f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("${idx + 1}", color = DEEP, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("${idx + 1}", color = onGold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                     }
                     Text(
                         text = item.get(lang),
@@ -687,15 +676,15 @@ private fun HidayatFooterBox(
     ink: Color,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = NoorThemeValues.colors.isDark
+    val colors = NoorThemeValues.tokens.colors
+    val onGold = MaterialTheme.colorScheme.onSecondary
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(
-                if (isDark) Brush.verticalGradient(listOf(DARK_CARD, DARK_SURFACE))
-                else Brush.verticalGradient(listOf(GOLD_LIGHT.copy(alpha = 0.50f), CREAM)),
+                Brush.verticalGradient(listOf(lerp(colors.cardColor, colors.goldColor, 0.18f), colors.cardColor)),
             )
-            .border(1.2.dp, GOLD, RoundedCornerShape(16.dp)),
+            .border(1.2.dp, colors.goldColor, RoundedCornerShape(16.dp)),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -705,13 +694,13 @@ private fun HidayatFooterBox(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(Brush.horizontalGradient(listOf(GOLD, GOLD_LIGHT, GOLD)))
-                    .border(1.dp, DEEP.copy(alpha = 0.45f), RoundedCornerShape(50))
+                    .background(colors.goldColor)
+                    .border(1.dp, colors.inkColor.copy(alpha = 0.35f), RoundedCornerShape(50))
                     .padding(horizontal = 14.dp, vertical = 4.dp),
             ) {
                 Text(
                     text = NamazCopy.hidayatHeader.get(lang),
-                    color = DEEP,
+                    color = onGold,
                     fontFamily = bodyFont,
                     fontSize = if (lang == GuideLanguage.URDU) 13.sp else 11.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -723,7 +712,7 @@ private fun HidayatFooterBox(
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Text("•", color = DEEP, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("•", color = colors.accColor, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                     Text(
                         text = tip.get(lang),
                         color = ink,
@@ -741,18 +730,20 @@ private fun HidayatFooterBox(
 
 @Composable
 private fun SectionHeader(title: String, accent: Color, bodyFont: FontFamily, lang: GuideLanguage) {
+    val colors = NoorThemeValues.tokens.colors
+    val onGold = MaterialTheme.colorScheme.onSecondary
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).height(1.dp).background(accent))
         Box(
             Modifier
                 .padding(horizontal = 8.dp)
                 .clip(RoundedCornerShape(50))
-                .background(Brush.horizontalGradient(listOf(GOLD, GOLD_LIGHT, GOLD)))
+                .background(colors.goldColor)
                 .padding(horizontal = 16.dp, vertical = 7.dp),
         ) {
             Text(
                 text = title,
-                color = DEEP,
+                color = onGold,
                 fontFamily = bodyFont,
                 fontSize = if (lang == GuideLanguage.URDU) 16.sp else 14.sp,
                 lineHeight = if (lang == GuideLanguage.URDU) 28.sp else 20.sp,
@@ -765,24 +756,27 @@ private fun SectionHeader(title: String, accent: Color, bodyFont: FontFamily, la
 
 @Composable
 private fun PrayerSunnatCard(row: SunnatRow, lang: GuideLanguage, bodyFont: FontFamily, card: Color) {
+    val colors = NoorThemeValues.tokens.colors
+    val onAcc = MaterialTheme.colorScheme.onPrimary
+    val onGold = MaterialTheme.colorScheme.onSecondary
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(card)
-            .border(1.dp, GOLD.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
+            .border(1.dp, colors.goldColor.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
             .padding(14.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Brush.verticalGradient(listOf(MID, DEEP)))
+                    .background(Brush.verticalGradient(listOf(colors.accColor, lerp(colors.accColor, colors.inkColor, 0.25f))))
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             ) {
                 Text(
                     text = "${row.emoji}  ${row.name.get(lang)}",
-                    color = GOLD_LIGHT,
+                    color = onAcc,
                     fontFamily = bodyFont,
                     fontSize = if (lang == GuideLanguage.URDU) 17.sp else 15.sp,
                     lineHeight = if (lang == GuideLanguage.URDU) 30.sp else 20.sp,
@@ -793,13 +787,13 @@ private fun PrayerSunnatCard(row: SunnatRow, lang: GuideLanguage, bodyFont: Font
             Box(
                 Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(GOLD)
-                    .border(1.5.dp, DEEP, RoundedCornerShape(50))
+                    .background(colors.goldColor)
+                    .border(1.5.dp, colors.inkColor.copy(alpha = 0.35f), RoundedCornerShape(50))
                     .padding(horizontal = 12.dp, vertical = 5.dp),
             ) {
                 Text(
                     text = "${NamazCopy.totalPrefix.get(lang)} ${row.total}",
-                    color = DEEP,
+                    color = onGold,
                     fontFamily = bodyFont,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -850,22 +844,32 @@ private fun PartChip(
     }
 }
 
-private fun chipColors(type: RakatType): Pair<Color, Color> = when (type) {
-    RakatType.FARD -> DEEP to Color.White
-    RakatType.WITR -> Color(0xFF6B3E7A) to Color.White
-    RakatType.NAFL -> GREEN_SOFT to MID
-    RakatType.SUNNAT_GHAIR -> GOLD_LIGHT to INK_DARK
-    RakatType.SUNNAT_MUAKKADA -> GOLD to INK_DARK
+@Composable
+private fun chipColors(type: RakatType): Pair<Color, Color> {
+    val colors = NoorThemeValues.tokens.colors
+    val onAcc = MaterialTheme.colorScheme.onPrimary
+    val onGold = MaterialTheme.colorScheme.onSecondary
+    return when (type) {
+        RakatType.FARD -> colors.accColor to onAcc
+        RakatType.WITR -> Color(0xFF6B3E7A) to Color.White
+        RakatType.NAFL -> lerp(colors.cardColor, colors.accColor, 0.20f) to colors.inkColor
+        RakatType.SUNNAT_GHAIR -> lerp(colors.cardColor, colors.goldColor, 0.28f) to colors.inkColor
+        RakatType.SUNNAT_MUAKKADA -> colors.goldColor to onGold
+    }
 }
 
 @Composable
 private fun TipBanner(number: Int, t: Tip, lang: GuideLanguage, bodyFont: FontFamily) {
+    val colors = NoorThemeValues.tokens.colors
+    val onAcc = MaterialTheme.colorScheme.onPrimary
+    val onGold = MaterialTheme.colorScheme.onSecondary
+    val accDeep = lerp(colors.accColor, colors.inkColor, 0.20f)
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(Brush.horizontalGradient(listOf(DEEP, MID, DEEP)))
-            .border(1.5.dp, GOLD, RoundedCornerShape(20.dp))
+            .background(Brush.horizontalGradient(listOf(accDeep, colors.accColor, accDeep)))
+            .border(1.5.dp, colors.goldColor, RoundedCornerShape(20.dp))
             .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -873,17 +877,17 @@ private fun TipBanner(number: Int, t: Tip, lang: GuideLanguage, bodyFont: FontFa
             Modifier
                 .size(42.dp)
                 .clip(CircleShape)
-                .background(GOLD)
-                .border(2.dp, GOLD_LIGHT, CircleShape),
+                .background(colors.goldColor)
+                .border(2.dp, onAcc.copy(alpha = 0.7f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text("$number", color = DEEP, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            Text("$number", color = onGold, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = "${t.emoji}  ${t.title.get(lang)}",
-                color = GOLD,
+                color = onAcc,
                 fontFamily = bodyFont,
                 fontSize = if (lang == GuideLanguage.URDU) 16.sp else 14.5.sp,
                 lineHeight = if (lang == GuideLanguage.URDU) 28.sp else 20.sp,
@@ -892,7 +896,7 @@ private fun TipBanner(number: Int, t: Tip, lang: GuideLanguage, bodyFont: FontFa
             Spacer(Modifier.height(3.dp))
             Text(
                 text = t.detail.get(lang),
-                color = GOLD_LIGHT,
+                color = onAcc.copy(alpha = 0.88f),
                 fontFamily = bodyFont,
                 fontSize = if (lang == GuideLanguage.URDU) 14.sp else 12.5.sp,
                 lineHeight = if (lang == GuideLanguage.URDU) 24.sp else 18.sp,
@@ -903,13 +907,13 @@ private fun TipBanner(number: Int, t: Tip, lang: GuideLanguage, bodyFont: FontFa
 
 @Composable
 private fun FooterNote(lang: GuideLanguage, bodyFont: FontFamily, ink: Color) {
-    val isDark = NoorThemeValues.colors.isDark
+    val colors = NoorThemeValues.tokens.colors
     Box(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(if (isDark) DARK_CARD else GOLD_LIGHT.copy(alpha = 0.55f))
-            .border(1.dp, GOLD, RoundedCornerShape(16.dp))
+            .background(lerp(colors.cardColor, colors.goldColor, 0.16f))
+            .border(1.dp, colors.goldColor, RoundedCornerShape(16.dp))
             .padding(14.dp),
         contentAlignment = Alignment.Center,
     ) {

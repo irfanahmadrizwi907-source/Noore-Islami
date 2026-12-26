@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.background
@@ -104,11 +106,13 @@ fun MoreScreen(
     var azaanEnabled by remember { mutableStateOf(AzaanScheduler.isEnabled(context)) }
     var sehriIftarEnabled by remember { mutableStateOf(AzaanScheduler.isSehriIftarEnabled(context)) }
     var canExactAlarm by remember { mutableStateOf(AzaanScheduler.canScheduleExactAlarms(context)) }
+    var isDefaultHome by remember { mutableStateOf(isDefaultHomeApp(context)) }
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 canExactAlarm = AzaanScheduler.canScheduleExactAlarms(context)
+                isDefaultHome = isDefaultHomeApp(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -458,6 +462,44 @@ fun MoreScreen(
                                 }
                             },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+
+                NoorDivider()
+
+                // Default Launcher status / button
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isDefaultHome) {
+                        Text(
+                            text = "Ye app default home hai",
+                            fontFamily = NunitoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = colors.accColor,
+                            modifier = Modifier.testTag("default_home_status_text"),
+                        )
+                    } else {
+                        NoorButton(
+                            text = "Default launcher set karein",
+                            testTag = "set_default_launcher_button",
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_HOME_SETTINGS).apply {
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        },
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         )
                     }
                 }
@@ -947,3 +989,17 @@ fun ColourStudioScreen(
         )
     }
 }
+
+private fun isDefaultHomeApp(context: Context): Boolean = runCatching {
+    val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+    val resolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        context.packageManager.resolveActivity(
+            homeIntent,
+            PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+        )
+    } else {
+        @Suppress("DEPRECATION")
+        context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+    }
+    resolveInfo?.activityInfo?.packageName == context.packageName
+}.getOrDefault(false)

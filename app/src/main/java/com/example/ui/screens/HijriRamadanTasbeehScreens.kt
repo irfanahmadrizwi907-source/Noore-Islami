@@ -99,7 +99,7 @@ fun RamadanScreen(
     labels: LocalizedLabels,
     onBack: () -> Unit,
 ) {
-    val colors = NoorThemeValues.colors
+    val colors = NoorThemeValues.tokens.colors
     val activeTimeZone = remember(state.timeZoneId) { TimeZone.getTimeZone(state.timeZoneId) }
     val hijri = remember(state.nowMillis / 60_000L, state.hijriAdjustment, state.timeZoneId) {
         IslamicCalculations.toHijri(state.nowMillis, state.hijriAdjustment, activeTimeZone)
@@ -112,14 +112,14 @@ fun RamadanScreen(
         )
     }
 
-    val sehriCardBg = if (colors.isDark) Color(0xFF1A2E25) else Color(0xFFEFF4EC)
-    val sehriInk = if (colors.isDark) Color(0xFF9EE3BE) else Color(0xFF3E634D)
-    val sehriTitleInk = if (colors.isDark) Color(0xFFE8F5ED) else Color(0xFF1A221C)
-    val iftarCardBg = if (colors.isDark) Color(0xFF332619) else Color(0xFFF8EDE0)
-    val iftarInk = if (colors.isDark) Color(0xFFF2CC8F) else Color(0xFFA07237)
-    val iftarTitleInk = if (colors.isDark) Color(0xFFF8EFE2) else Color(0xFF282014)
-    val modeBadgeBg = if (colors.isDark) Color(0xFF1A4331) else Color(0xFFD6EDE0)
-    val modeBadgeText = if (colors.isDark) Color(0xFF66D195) else Color(0xFF1E7B48)
+    val sehriCardBg = lerp(colors.cardColor, colors.accColor, if (colors.isDark) 0.16f else 0.10f)
+    val sehriInk = colors.accColor
+    val sehriTitleInk = colors.inkColor
+    val iftarCardBg = lerp(colors.cardColor, colors.goldColor, if (colors.isDark) 0.18f else 0.14f)
+    val iftarInk = if (colors.isDark) colors.goldColor else lerp(colors.goldColor, colors.inkColor, 0.35f)
+    val iftarTitleInk = colors.inkColor
+    val modeBadgeBg = colors.accColor.copy(alpha = if (colors.isDark) 0.24f else 0.15f)
+    val modeBadgeText = colors.accColor
 
     val countdownText = ramadan.targetMillis?.let {
         IslamicCalculations.formatCountdownHMS(it - state.nowMillis)

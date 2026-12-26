@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,11 +94,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-// Reference 3D Soft UI Qibla Palette (adaptive in dark mode)
-private val QIBLA_SAGE = Color(0xFF527A63)
-private val QIBLA_SAGE_LIGHT = Color(0xFF648B72)
-private val QIBLA_DEEP = Color(0xFF294B3A)
-private val QIBLA_DEEP_DARK = Color(0xFF365D45)
+// Decorative artwork & semantic status colors
 private val QIBLA_GOLD = Color(0xFFC6A45C)
 private val QIBLA_GOLD_BRIGHT = Color(0xFFE6C873)
 private val QIBLA_PIN_TOP = Color(0xFFFF8055)
@@ -121,12 +118,12 @@ private fun rememberSmoothDegrees(target: Float): Float {
 
 private fun normalizeDeg(d: Double): Double = (d % 360.0 + 360.0) % 360.0
 
-private fun accuracyLabel(accuracy: Int?): Pair<String, Color> = when (accuracy) {
+private fun accuracyLabel(accuracy: Int?, accentColor: Color): Pair<String, Color> = when (accuracy) {
     SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "High" to QIBLA_ALIGNED
-    SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "Medium" to QIBLA_SAGE
+    SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "Medium" to accentColor
     SensorManager.SENSOR_STATUS_ACCURACY_LOW -> "Low · Calibrate" to QIBLA_WARN
     SensorManager.SENSOR_STATUS_UNRELIABLE -> "Uncalibrated" to QIBLA_ERR
-    else -> "Waiting" to QIBLA_SAGE
+    else -> "Waiting" to accentColor
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -138,7 +135,8 @@ fun QiblaScreen(
     onUseMyLocation: () -> Unit = {},
     onBack: () -> Unit = {},
 ) {
-    val colors = NoorThemeValues.colors
+    val colors = NoorThemeValues.tokens.colors
+    val onAcc = MaterialTheme.colorScheme.onPrimary
     val isDark = colors.isDark
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -201,41 +199,37 @@ fun QiblaScreen(
     val isLowAccuracy = state.compassAccuracy == SensorManager.SENSOR_STATUS_ACCURACY_LOW ||
         state.compassAccuracy == SensorManager.SENSOR_STATUS_UNRELIABLE
 
-    // Surface palette blending the warm ivory/sage reference with dark-mode support
-    val screenCardBg = if (isDark) colors.cardColor else Color(0xFFF7F5EE)
-    val deepInk = if (isDark) colors.inkColor else QIBLA_DEEP
-    val mutedInk = if (isDark) colors.mutColor else Color(0xFF78847C)
-    val dialOuterLight = if (isDark) lerp(colors.cardColor, Color.White, 0.12f) else Color(0xFFFFFFFF)
-    val dialOuterDark = if (isDark) lerp(colors.bgColor, Color.Black, 0.35f) else Color(0xFFE7E5DC)
+    // Theme-driven UI surface, border, and text tokens
+    val screenCardBg = colors.cardColor
+    val deepInk = colors.inkColor
+    val mutedInk = colors.mutColor
+    val dialOuterLight = lerp(colors.cardColor, Color.White, if (isDark) 0.12f else 0.70f)
+    val dialOuterDark = lerp(colors.bgColor, if (isDark) Color.Black else colors.inkColor, if (isDark) 0.35f else 0.10f)
     val rimBorderColor by animateColorAsState(
-        targetValue = when {
-            isAligned -> QIBLA_ALIGNED
-            isDark -> Color(0xFF6B7F74)
-            else -> Color(0xFF829187)
-        },
+        targetValue = if (isAligned) QIBLA_ALIGNED else colors.mutColor.copy(alpha = if (isDark) 0.65f else 0.55f),
         label = "qiblaRimColor",
     )
-    val dialFaceStart = if (isDark) Color(0xFF232F2B) else Color(0xFFFFFFFF)
-    val dialFaceMid = if (isDark) Color(0xFF1A2420) else Color(0xFFF8F7F1)
-    val dialFaceEnd = if (isDark) Color(0xFF121A17) else Color(0xFFE7E6DE)
-    val tickColor = if (isDark) Color(0xFF7C9286) else Color(0xFF64756A)
-    val dashColor = if (isDark) Color(0xFF5D7266) else Color(0xFF9DA79E)
-    val centerRingColor = if (isDark) Color(0xFF6B7E73) else Color(0xFFA0A69F)
-    val pillBg = if (isDark) Color(0xFF1E2B25) else Color(0xFFE9EEE7)
-    val pillBorder = if (isDark) Color(0xFF31443A) else Color(0xFFDCE5DC)
+    val dialFaceStart = lerp(colors.cardColor, Color.White, if (isDark) 0.08f else 0.85f)
+    val dialFaceMid = colors.cardColor
+    val dialFaceEnd = lerp(colors.bgColor, colors.inkColor, if (isDark) 0.18f else 0.06f)
+    val tickColor = colors.inkColor.copy(alpha = 0.72f)
+    val dashColor = colors.mutColor.copy(alpha = 0.65f)
+    val centerRingColor = colors.mutColor.copy(alpha = 0.72f)
+    val pillBg = lerp(colors.cardColor, colors.bgColor, 0.55f)
+    val pillBorder = colors.dividerColor
     val statusBg = if (isAligned) {
-        if (isDark) Color(0xFF163524) else Color(0xFFDFF2E6)
+        lerp(colors.cardColor, QIBLA_ALIGNED, if (isDark) 0.25f else 0.14f)
     } else if (isLowAccuracy) {
-        if (isDark) Color(0xFF382A14) else Color(0xFFFBF1DF)
+        lerp(colors.cardColor, QIBLA_WARN, if (isDark) 0.25f else 0.14f)
     } else {
-        if (isDark) Color(0xFF1D2923) else Color(0xFFE8EDE6)
+        lerp(colors.cardColor, colors.bgColor, 0.55f)
     }
     val statusBorder = if (isAligned) {
         QIBLA_ALIGNED.copy(alpha = 0.55f)
     } else if (isLowAccuracy) {
         QIBLA_WARN.copy(alpha = 0.55f)
     } else {
-        if (isDark) Color(0xFF2E4036) else Color(0xFFDBE4D9)
+        colors.dividerColor
     }
 
     val compassCd = stringResource(R.string.cd_qibla_compass)
@@ -336,8 +330,8 @@ fun QiblaScreen(
                         .shadow(
                             elevation = if (isDark) 12.dp else 14.dp,
                             shape = CircleShape,
-                            ambientColor = if (isDark) Color.Black else Color(0xFFB5B3AA),
-                            spotColor = if (isDark) Color.Black else Color(0xFFB5B3AA),
+                            ambientColor = colors.shadowDark,
+                            spotColor = colors.shadowDark,
                         )
                         .clip(CircleShape)
                         .background(
@@ -349,7 +343,7 @@ fun QiblaScreen(
                         )
                         .border(
                             width = 1.dp,
-                            color = if (isDark) Color(0xFF33433B) else Color.White.copy(alpha = 0.85f),
+                            color = colors.rimHighlightColor,
                             shape = CircleShape,
                         )
                         .padding(14.dp),
@@ -492,7 +486,7 @@ fun QiblaScreen(
                         }
                         drawPath(northLeft, if (isAligned) QIBLA_ALIGNED else QIBLA_GOLD)
                         drawPath(northRight, if (isAligned) Color(0xFF47B877) else QIBLA_GOLD_BRIGHT)
-                        drawPath(southNeedle, if (isDark) Color(0xFF56685F) else Color(0xFF66736B))
+                        drawPath(southNeedle, colors.mutColor)
 
                         // Orbiting Soft UI Kaaba Marker Badge pinned at (bearing - headingDeg)
                         if (bearing != null) {
@@ -516,11 +510,9 @@ fun QiblaScreen(
                             drawCircle(
                                 brush = Brush.linearGradient(
                                     colors = if (isAligned) {
-                                        listOf(Color(0xFFE7F9EE), Color(0xFFC1EAD0))
-                                    } else if (isDark) {
-                                        listOf(Color(0xFF33423B), Color(0xFF1E2924))
+                                        listOf(lerp(colors.cardColor, QIBLA_ALIGNED, 0.14f), lerp(colors.cardColor, QIBLA_ALIGNED, 0.30f))
                                     } else {
-                                        listOf(Color.White, Color(0xFFE9E8DF))
+                                        listOf(dialOuterLight, dialOuterDark)
                                     },
                                     start = Offset(mx - badgeR, my - badgeR),
                                     end = Offset(mx + badgeR, my + badgeR),
@@ -529,7 +521,7 @@ fun QiblaScreen(
                                 center = Offset(mx, my),
                             )
                             drawCircle(
-                                color = if (isAligned) QIBLA_ALIGNED else if (isDark) Color(0xFF4D6358) else Color(0xFFE2E3D9),
+                                color = if (isAligned) QIBLA_ALIGNED else colors.dividerColor,
                                 radius = badgeR,
                                 center = Offset(mx, my),
                                 style = Stroke(width = if (isAligned) 2.dp.toPx() else 1.2.dp.toPx()),
@@ -540,7 +532,7 @@ fun QiblaScreen(
                         // Metallic Center Pivot Hub
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color.White, Color(0xFF9EAFA2), QIBLA_DEEP),
+                                colors = listOf(Color.White, colors.accColor, colors.inkColor),
                                 center = Offset(cx - 2.dp.toPx(), cy - 2.dp.toPx()),
                                 radius = r * 0.085f,
                             ),
@@ -560,7 +552,7 @@ fun QiblaScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             // Readout Pills
-            val (accText, accColor) = accuracyLabel(state.compassAccuracy)
+            val (accText, accColor) = accuracyLabel(state.compassAccuracy, colors.accColor)
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -583,7 +575,7 @@ fun QiblaScreen(
                         text = "Sensor: $accText",
                         bg = accColor.copy(alpha = if (isDark) 0.22f else 0.14f),
                         border = accColor.copy(alpha = 0.45f),
-                        textColor = if (isDark) Color.White else accColor,
+                        textColor = if (isDark) colors.inkColor else accColor,
                         onClick = { showCalibrationDialog = true },
                     )
                 }
@@ -664,7 +656,7 @@ fun QiblaScreen(
                                 fontFamily = NunitoFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.5.sp,
-                                color = if (isLowAccuracy) QIBLA_WARN else QIBLA_SAGE,
+                                color = if (isLowAccuracy) QIBLA_WARN else colors.accColor,
                                 modifier = Modifier
                                     .clickable { showCalibrationDialog = true }
                                     .padding(vertical = 2.dp)
@@ -690,11 +682,11 @@ fun QiblaScreen(
                         .shadow(
                             elevation = 6.dp,
                             shape = RoundedCornerShape(14.dp),
-                            ambientColor = if (isDark) Color.Black else Color(0xFFB5BEB4),
-                            spotColor = if (isDark) Color.Black else Color(0xFFB5BEB4),
+                            ambientColor = colors.shadowDark,
+                            spotColor = colors.shadowDark,
                         )
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Brush.linearGradient(listOf(QIBLA_SAGE_LIGHT, QIBLA_DEEP_DARK)))
+                        .background(Brush.linearGradient(listOf(colors.accColor, lerp(colors.accColor, colors.inkColor, 0.25f))))
                         .clickable {
                             if (LiveLocationHelper.hasLocationPermission(context)) {
                                 permissionDeniedNote = null
@@ -719,7 +711,7 @@ fun QiblaScreen(
                         Icon(
                             imageVector = Icons.Rounded.MyLocation,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = onAcc,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
@@ -727,7 +719,7 @@ fun QiblaScreen(
                             fontFamily = NunitoFontFamily,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 13.sp,
-                            color = Color.White,
+                            color = onAcc,
                             maxLines = 1,
                         )
                     }
@@ -741,24 +733,22 @@ fun QiblaScreen(
                         .shadow(
                             elevation = 6.dp,
                             shape = RoundedCornerShape(14.dp),
-                            ambientColor = if (isDark) Color.Black else Color(0xFFC9CEC5),
-                            spotColor = if (isDark) Color.Black else Color(0xFFC9CEC5),
+                            ambientColor = colors.shadowDark,
+                            spotColor = colors.shadowDark,
                         )
                         .clip(RoundedCornerShape(14.dp))
                         .background(
                             Brush.linearGradient(
                                 if (state.compassEnabled) {
-                                    listOf(Color(0xFF426A51), QIBLA_DEEP)
-                                } else if (isDark) {
-                                    listOf(Color(0xFF283730), Color(0xFF1D2823))
+                                    listOf(colors.accColor, lerp(colors.accColor, colors.inkColor, 0.25f))
                                 } else {
-                                    listOf(Color.White, Color(0xFFE9E8DF))
+                                    listOf(dialOuterLight, colors.cardColor)
                                 },
                             ),
                         )
                         .border(
                             width = 1.dp,
-                            color = if (state.compassEnabled) QIBLA_SAGE_LIGHT else pillBorder,
+                            color = if (state.compassEnabled) colors.accColor else pillBorder,
                             shape = RoundedCornerShape(14.dp),
                         )
                         .clickable { onToggleCompass(labels.compassUnavailable) }
@@ -773,7 +763,7 @@ fun QiblaScreen(
                         Icon(
                             imageVector = Icons.Rounded.Explore,
                             contentDescription = null,
-                            tint = if (state.compassEnabled) Color.White else deepInk,
+                            tint = if (state.compassEnabled) onAcc else deepInk,
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
@@ -781,7 +771,7 @@ fun QiblaScreen(
                             fontFamily = NunitoFontFamily,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 13.sp,
-                            color = if (state.compassEnabled) Color.White else deepInk,
+                            color = if (state.compassEnabled) onAcc else deepInk,
                             maxLines = 1,
                         )
                     }
@@ -827,7 +817,7 @@ fun QiblaScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Canvas(modifier = Modifier.size(width = 160.dp, height = 74.dp)) {
-                        drawFigureEightCalibration()
+                        drawFigureEightCalibration(pathColor = colors.accColor)
                     }
                     Text(
                         text = "Move your phone slowly in a figure-8 pattern several times until sensor accuracy changes to High. Keep away from magnetic phone cases, speakers, and laptops.",
@@ -1033,7 +1023,7 @@ private fun DrawScope.drawMiniKaabaIcon(cx: Float, cy: Float, unit: Float) {
     drawPath(bandRight, QIBLA_GOLD_BRIGHT)
 }
 
-private fun DrawScope.drawFigureEightCalibration() {
+private fun DrawScope.drawFigureEightCalibration(pathColor: Color) {
     val w = size.width
     val h = size.height
     val cy = h / 2f
@@ -1046,7 +1036,7 @@ private fun DrawScope.drawFigureEightCalibration() {
     }
     drawPath(
         path,
-        QIBLA_SAGE,
+        pathColor,
         style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))),
     )
     drawCircle(QIBLA_GOLD, radius = 6.dp.toPx(), center = Offset(w * 0.5f, cy))

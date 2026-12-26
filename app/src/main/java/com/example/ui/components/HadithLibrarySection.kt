@@ -47,6 +47,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -1111,7 +1112,7 @@ private fun HadithPageCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (colors.isDark) Color(0xFF1B2321) else Color(0xFFF9F5EC))
+                    .background(colors.bgColor)
                     .border(1.dp, colors.dividerColor, RoundedCornerShape(12.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -1184,6 +1185,8 @@ private fun HadithFullscreenViewerDialog(
     onDismiss: () -> Unit,
 ) {
     var currentPageNumber by remember { mutableIntStateOf(initialPageNumber) }
+    val colors = NoorThemeValues.tokens.colors
+    val onAcc = MaterialTheme.colorScheme.onPrimary
     val context = LocalContext.current
     var bitmap by remember(currentPageNumber) { mutableStateOf<ImageBitmap?>(null) }
     var isLoading by remember(currentPageNumber) { mutableStateOf(true) }
@@ -1214,7 +1217,7 @@ private fun HadithFullscreenViewerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF071F1A))
+                .background(colors.bgColor)
                 .testTag("hadith_fullscreen_dialog"),
         ) {
             // Fullscreen content area with pinch-to-zoom and pan
@@ -1251,7 +1254,7 @@ private fun HadithFullscreenViewerDialog(
                 contentAlignment = Alignment.Center,
             ) {
                 if (isLoading) {
-                    CircularProgressIndicator(color = Color(0xFFD9BD78))
+                    CircularProgressIndicator(color = colors.accColor)
                 } else if (bmp != null) {
                     Image(
                         bitmap = bmp,
@@ -1270,7 +1273,7 @@ private fun HadithFullscreenViewerDialog(
                 } else {
                     Text(
                         text = "Image load nahi ho saki.",
-                        color = Color.White,
+                        color = colors.inkColor,
                         fontFamily = NunitoFontFamily,
                     )
                 }
@@ -1283,7 +1286,7 @@ private fun HadithFullscreenViewerDialog(
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color(0xE6071F1A), Color(0x99071F1A), Color.Transparent),
+                            listOf(colors.bgColor.copy(alpha = 0.92f), colors.bgColor.copy(alpha = 0.60f), Color.Transparent),
                         ),
                     )
                     .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1297,7 +1300,7 @@ private fun HadithFullscreenViewerDialog(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xFFE6D19A))
+                            .background(colors.accColor)
                             .clickable(onClick = onDismiss)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center,
@@ -1307,7 +1310,7 @@ private fun HadithFullscreenViewerDialog(
                             fontFamily = NunitoFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = Color(0xFF14352B),
+                            color = onAcc,
                         )
                     }
 
@@ -1318,7 +1321,7 @@ private fun HadithFullscreenViewerDialog(
                         Icon(
                             imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                             contentDescription = "Bookmark",
-                            tint = if (isBookmarked) Color(0xFFF0D99C) else Color.White,
+                            tint = if (isBookmarked) colors.accColor else colors.inkColor,
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -1330,14 +1333,14 @@ private fun HadithFullscreenViewerDialog(
                         fontFamily = NastaliqFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
-                        color = Color(0xFFF0D99C),
+                        color = colors.accColor,
                     )
                     Text(
                         text = "Safha $currentPageNumber / 26 · ${pageInfo?.section?.titleEn ?: ""}",
                         fontFamily = NunitoFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.sp,
-                        color = Color(0xFFD1C7A8),
+                        color = colors.mutColor,
                     )
                 }
             }
@@ -1349,7 +1352,7 @@ private fun HadithFullscreenViewerDialog(
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.Transparent, Color(0xCC071F1A), Color(0xF2071F1A)),
+                            listOf(Color.Transparent, colors.bgColor.copy(alpha = 0.80f), colors.bgColor.copy(alpha = 0.95f)),
                         ),
                     )
                     .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1360,7 +1363,7 @@ private fun HadithFullscreenViewerDialog(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (currentPageNumber > 7) Color(0x33FFFFFF) else Color(0x11FFFFFF))
+                        .background(if (currentPageNumber > 7) colors.cardColor else colors.cardColor.copy(alpha = 0.4f))
                         .clickable(
                             enabled = currentPageNumber > 7,
                             onClick = {
@@ -1379,7 +1382,7 @@ private fun HadithFullscreenViewerDialog(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Previous Page",
-                        tint = if (currentPageNumber > 7) Color.White else Color(0x55FFFFFF),
+                        tint = if (currentPageNumber > 7) colors.inkColor else colors.mutColor.copy(alpha = 0.45f),
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
@@ -1387,7 +1390,7 @@ private fun HadithFullscreenViewerDialog(
                         fontFamily = NunitoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
-                        color = if (currentPageNumber > 7) Color.White else Color(0x55FFFFFF),
+                        color = if (currentPageNumber > 7) colors.inkColor else colors.mutColor.copy(alpha = 0.45f),
                     )
                 }
 
@@ -1409,7 +1412,7 @@ private fun HadithFullscreenViewerDialog(
                         Icon(
                             imageVector = Icons.Rounded.ZoomOut,
                             contentDescription = "Zoom out",
-                            tint = Color(0xFFF0D99C),
+                            tint = colors.accColor,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -1419,7 +1422,7 @@ private fun HadithFullscreenViewerDialog(
                         fontFamily = NunitoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
-                        color = Color(0xFFD1C7A8),
+                        color = colors.mutColor,
                     )
 
                     IconButton(
@@ -1431,7 +1434,7 @@ private fun HadithFullscreenViewerDialog(
                         Icon(
                             imageVector = Icons.Rounded.ZoomIn,
                             contentDescription = "Zoom in",
-                            tint = Color(0xFFF0D99C),
+                            tint = colors.accColor,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -1441,7 +1444,7 @@ private fun HadithFullscreenViewerDialog(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (currentPageNumber < 26) Color(0x33FFFFFF) else Color(0x11FFFFFF))
+                        .background(if (currentPageNumber < 26) colors.cardColor else colors.cardColor.copy(alpha = 0.4f))
                         .clickable(
                             enabled = currentPageNumber < 26,
                             onClick = {
@@ -1462,12 +1465,12 @@ private fun HadithFullscreenViewerDialog(
                         fontFamily = NunitoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
-                        color = if (currentPageNumber < 26) Color.White else Color(0x55FFFFFF),
+                        color = if (currentPageNumber < 26) colors.inkColor else colors.mutColor.copy(alpha = 0.45f),
                     )
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = "Next Page",
-                        tint = if (currentPageNumber < 26) Color.White else Color(0x55FFFFFF),
+                        tint = if (currentPageNumber < 26) colors.inkColor else colors.mutColor.copy(alpha = 0.45f),
                         modifier = Modifier.size(16.dp),
                     )
                 }

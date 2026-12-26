@@ -56,7 +56,7 @@ fun DayNightToggleButton(
 
     val rimColor = lerp(
         Color.White.copy(alpha = 0.94f),
-        Color(0xFFDDE3EA).copy(alpha = 0.58f),
+        colors.mutColor.copy(alpha = 0.58f),
         progress,
     )
 

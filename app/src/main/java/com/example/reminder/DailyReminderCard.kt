@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -58,6 +59,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.ui.theme.NoorThemeValues
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -89,6 +91,7 @@ fun DailyReminderCard(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(ctx) { CredentialManager.create(ctx) }
     val webClientId = stringResource(R.string.default_web_client_id)
+    val colors = NoorThemeValues.tokens.colors
     val shape = RoundedCornerShape(28.dp)
 
     LaunchedEffect(vm.message) {
@@ -102,8 +105,8 @@ fun DailyReminderCard(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF16251F), Color(0xFF0C1512))))
-            .border(1.dp, Color(0x3337A07A), shape)
+            .background(Brush.verticalGradient(listOf(colors.cardColor, lerp(colors.cardColor, colors.bgColor, 0.45f))))
+            .border(1.dp, colors.accColor.copy(alpha = 0.28f), shape)
             .padding(24.dp),
     ) {
         Row(
@@ -124,7 +127,7 @@ fun DailyReminderCard(
             ) {
                 Text(
                     "DAILY REMINDER",
-                    color = Color(0xFF6FA88A),
+                    color = colors.accColor,
                     fontSize = 13.sp,
                     letterSpacing = 2.sp,
                     fontWeight = FontWeight.Medium,
@@ -135,18 +138,18 @@ fun DailyReminderCard(
                     onClick = { showEditor = true },
                     modifier = Modifier.testTag("daily_reminder_edit_button"),
                 ) {
-                    Text("Edit", color = Color(0xFF6FA88A))
+                    Text("Edit", color = colors.accColor)
                 }
             }
         }
         Spacer(Modifier.height(20.dp))
         val p = post
         if (p == null) {
-            Text("No reminder yet.", color = Color(0xFFB9C4BF), fontSize = 16.sp)
+            Text("No reminder yet.", color = colors.mutColor, fontSize = 16.sp)
         } else {
             Text(
                 p.arabic,
-                color = Color.White,
+                color = colors.inkColor,
                 fontSize = 30.sp,
                 lineHeight = 50.sp,
                 fontFamily = arabicFont,
@@ -156,7 +159,7 @@ fun DailyReminderCard(
             )
             Spacer(Modifier.height(20.dp))
             val line = if (p.translation.isBlank()) p.reference else "“${p.translation}” — ${p.reference}"
-            Text(line, color = Color(0xFFB9C4BF), fontSize = 17.sp, lineHeight = 24.sp)
+            Text(line, color = colors.mutColor, fontSize = 17.sp, lineHeight = 24.sp)
         }
     }
 

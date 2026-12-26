@@ -629,14 +629,14 @@ fun HomeScreen(
                 val playerBg = lerp(colors.cardColor, colors.goldColor, if (colors.isDark) 0.24f else 0.34f)
                 val playerIsBright = (0.2126f * playerBg.red + 0.7152f * playerBg.green + 0.0722f * playerBg.blue) > 0.48f
                 val playerInk = if (playerIsBright) {
-                    lerp(colors.inkColor, Color(0xFF1F2233), 0.20f)
+                    if (colors.isDark) colors.bgColor else colors.inkColor
                 } else {
-                    Color(0xFFF6F4FF)
+                    if (colors.isDark) colors.inkColor else colors.cardColor
                 }
                 val playerHighlight = if (colors.isDark) {
                     colors.goldColor.copy(alpha = 0.28f)
                 } else {
-                    Color(0x99FFFFFF)
+                    colors.rimHighlightColor
                 }
                 val playerShape = RoundedCornerShape(20.dp)
                 val progressFraction = if (state.audioDurationMs > 0) {
@@ -1295,7 +1295,11 @@ private fun VerticalCapsuleMeter(
     val labelOnFill = clampedFraction >= 0.42f
     val fillIsBright = (0.2126f * fillColor.red + 0.7152f * fillColor.green + 0.0722f * fillColor.blue) > 0.56f
     val labelPrimaryColor = if (labelOnFill) {
-        if (fillIsBright) lerp(colors.inkColor, Color(0xFF15192B), 0.35f) else Color.White
+        if (fillIsBright) {
+            if (colors.isDark) colors.bgColor else colors.inkColor
+        } else {
+            Color.White
+        }
     } else {
         colors.inkColor
     }
