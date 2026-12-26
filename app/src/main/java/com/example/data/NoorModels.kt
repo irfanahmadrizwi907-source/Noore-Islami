@@ -20,6 +20,7 @@ enum class NoorScreen(val isTopLevel: Boolean) {
     DUA(false),
     WATCH_DIALS(false),
     INFO(false),
+    APPS(false),
 }
 
 enum class AppLanguage(val code: String, val displayLabel: String, val isRtl: Boolean) {

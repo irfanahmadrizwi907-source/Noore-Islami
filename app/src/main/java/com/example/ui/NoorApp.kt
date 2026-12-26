@@ -81,6 +81,7 @@ import com.example.ui.components.neumorphicBevel
 import com.example.ui.components.neumorphicInset
 import com.example.ui.components.neumorphicOuter
 import com.example.ui.components.neumorphicSurface3D
+import com.example.ui.screens.AppDrawerScreen
 import com.example.ui.screens.ColourStudioScreen
 import com.example.ui.screens.DuaScreen
 import com.example.ui.screens.HijriCalendarScreen
@@ -196,6 +197,7 @@ fun NoorApp(
     BackHandler(enabled = !state.currentScreen.isTopLevel) {
         viewModel.navigateBack()
     }
+    BackHandler(enabled = state.currentScreen == NoorScreen.HOME) { }
 
     // Keep background full bleed edge-to-edge while safely constraining card column width
     Box(
@@ -260,6 +262,28 @@ fun NoorApp(
                         }
                     }
                 }
+            } else if (screen == NoorScreen.APPS) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 14.dp, bottom = 102.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 600.dp),
+                    ) {
+                        AppDrawerScreen(
+                            onClose = viewModel::navigateBack,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
             } else {
                 Column(
                     modifier = Modifier
@@ -281,6 +305,7 @@ fun NoorApp(
                         when (screen) {
                             NoorScreen.HOME -> Unit
                             NoorScreen.QURAN -> Unit
+                            NoorScreen.APPS -> Unit
                             NoorScreen.NAMAZ -> NamazScreen(
                                 state = state,
                                 labels = labels,
@@ -504,6 +529,23 @@ fun NoorApp(
                     }
                 }
                 DockTab(
+                    label = "Apps",
+                    isRtlScript = false,
+                    selected = state.currentScreen == NoorScreen.APPS,
+                    onClick = { viewModel.navigateTo(NoorScreen.APPS) },
+                    testTag = "dock_apps",
+                ) { tint ->
+                    Canvas(modifier = Modifier.size(22.dp)) {
+                        val s = size.width / 24f
+                        val coords = floatArrayOf(5f, 12f, 19f)
+                        for (cy in coords) {
+                            for (cx in coords) {
+                                drawCircle(color = tint, radius = 1.6f * s, center = Offset(cx * s, cy * s))
+                            }
+                        }
+                    }
+                }
+                DockTab(
                     label = labels.more,
                     isRtlScript = state.language.isRtl,
                     selected = state.currentScreen == NoorScreen.MORE || state.currentScreen == NoorScreen.STUDIO || state.currentScreen == NoorScreen.INFO,
@@ -591,7 +633,7 @@ private fun DockTab(
                 indication = ripple(bounded = true),
                 onClick = onClick,
             )
-            .size(width = 60.dp, height = 54.dp),
+            .size(width = 52.dp, height = 54.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(

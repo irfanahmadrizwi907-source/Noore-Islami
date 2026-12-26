@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -10,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.azaan.AzaanScheduler
+import com.example.data.NoorScreen
 import com.example.ui.NoorApp
 import com.example.ui.NoorViewModel
 import com.example.ui.theme.NoorEIslamTheme
@@ -53,6 +55,14 @@ class MainActivity : ComponentActivity() {
             ) {
                 NoorApp(state = state, viewModel = viewModel)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            viewModel.navigateTo(NoorScreen.HOME)
         }
     }
 }
