@@ -1,5 +1,5 @@
 name: Build APK
-# CI pipeline uses Android SDK 36; app sources are validated on each development push.
+# CI pipeline uses Android SDK 36; Firebase config is injected from the private GOOGLE_SERVICES_JSON Actions secret.
 
 on:
   push:
