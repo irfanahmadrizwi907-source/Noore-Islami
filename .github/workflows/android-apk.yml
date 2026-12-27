@@ -57,3 +57,5 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+# Trigger fresh APK build after Android SDK setup fix.
