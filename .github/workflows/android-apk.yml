@@ -29,8 +29,8 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android SDK 37
-        run: sdkmanager "platforms;android-37" "build-tools;37.0.0" "platform-tools"
+      - name: Install Android SDK 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
@@ -58,4 +58,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# Trigger fresh APK build after Android SDK setup fix.
