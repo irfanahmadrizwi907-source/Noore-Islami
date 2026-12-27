@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -90,7 +89,12 @@ fun DailyReminderCard(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(ctx) { CredentialManager.create(ctx) }
-    val webClientId = stringResource(R.string.default_web_client_id)
+    // Firebase generates this resource only when a valid google-services.json is present.
+    // Resolve it optionally so builds without Firebase configuration still compile safely.
+    val webClientId = remember(ctx) {
+        val resourceId = ctx.resources.getIdentifier("default_web_client_id", "string", ctx.packageName)
+        if (resourceId != 0) ctx.getString(resourceId) else ""
+    }
     val colors = NoorThemeValues.tokens.colors
     val shape = RoundedCornerShape(28.dp)
 
