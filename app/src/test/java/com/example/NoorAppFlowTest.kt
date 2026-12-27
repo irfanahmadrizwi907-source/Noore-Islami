@@ -23,23 +23,41 @@ class NoorAppFlowTest {
 
     @Test
     fun primaryUserFlows_navigateAndInteractWithoutCrash() {
-        // Home shows the clean zero-scroll bento widget layout with Music Player & Urdu Analog Dial
-        composeTestRule.onNodeWithTag("home_clock_card").assertIsDisplayed()
+        // First-run onboarding appears cleanly and skipping takes the user to Home
+        composeTestRule.onNodeWithTag("onboarding_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("onboarding_lang_en").performClick()
+        composeTestRule.onNodeWithTag("onboarding_next_button").performClick()
+        composeTestRule.onNodeWithTag("onboarding_skip_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Home search pill opens Apps drawer with search input, and returning keeps Home intact
+        composeTestRule.onNodeWithTag("home_search_pill").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_search_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("noor_shortcut_quran").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("app_drawer_back_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Home shows the launcher greeting, quick access, zikr counter, and scrollable bento widgets
+        composeTestRule.onNodeWithText("السلام عليكم").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Wi-Fi").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Durood Shareef").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_clock_card").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_clock_12h_display", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_combined_date", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("home_year_progress_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("home_battery_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("home_music_player_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_year_progress_card").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_battery_card").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_music_player_card").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_music_play_pause", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("home_analog_clock_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("home_next_prayer_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_analog_clock_card").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_next_prayer_card").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_live_location_badge", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("home_prayer_strip_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("home_hijri_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("home_dhikr_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_prayer_strip_card").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_hijri_card").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_dhikr_pill").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_quick_hijri").assertDoesNotExist()
         composeTestRule.onNodeWithTag("home_quick_ramadan").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("home_day_night_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_day_night_toggle").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Al-Fatihah").assertDoesNotExist()
 
         // Digital clock must stay strictly in 12H format (no 24H badge anywhere)
@@ -49,13 +67,13 @@ class NoorAppFlowTest {
         org.junit.Assert.assertTrue("Expected AM or PM indicator in 12H digital clock", hasAm || hasPm)
 
         // Single Day/Night Soft UI toggle switches between Day and Night cleanly
-        composeTestRule.onNodeWithTag("home_day_night_toggle").performClick()
+        composeTestRule.onNodeWithTag("home_day_night_toggle").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("home_day_night_toggle").performClick()
+        composeTestRule.onNodeWithTag("home_day_night_toggle").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         // Tapping Home watch dial opens Dialer Watch picker (not Namaz), allows selecting a custom dial, and returns Home
-        composeTestRule.onNodeWithTag("home_analog_clock_card").performClick()
+        composeTestRule.onNodeWithTag("home_analog_clock_card").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("watch_dials_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("watch_dial_hero_preview").assertIsDisplayed()
@@ -84,7 +102,7 @@ class NoorAppFlowTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("back_button").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("home_analog_clock_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_analog_clock_card").performScrollTo().assertIsDisplayed()
 
         // Settings, Language, Volume, extra tools, Daily Reminder, and Developer credit must NOT be on Home
         composeTestRule.onNodeWithTag("home_settings_row").assertDoesNotExist()
@@ -132,7 +150,7 @@ class NoorAppFlowTest {
 
         // Home stays clean (Music player in Al-Fatihah's slot)
         composeTestRule.onNodeWithTag("dock_home").performClick()
-        composeTestRule.onNodeWithTag("home_music_player_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_music_player_card").performScrollTo().assertIsDisplayed()
 
         // More contains Quick Tools, Daily Reminder, inline theme preset dots, Language, Volume, Colour Studio, and Developer name
         composeTestRule.onNodeWithTag("dock_more").performClick()
@@ -140,6 +158,12 @@ class NoorAppFlowTest {
         composeTestRule.onNodeWithTag("tile_ramadan").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("tile_tasbeeh").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("tile_dua").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tile_control_center").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Control Center").assertIsDisplayed()
+        composeTestRule.onNodeWithText("‹ Wapas").performClick()
+        composeTestRule.onNodeWithTag("tile_alerts_azaan").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Alerts & Azaan").assertIsDisplayed()
+        composeTestRule.onNodeWithText("‹ Wapas").performClick()
         composeTestRule.onNodeWithTag("home_daily_reminder_card").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("more_preset_aqua_pulse").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("more_preset_mint_amber").performScrollTo().performClick()
@@ -147,6 +171,11 @@ class NoorAppFlowTest {
         composeTestRule.onNodeWithTag("more_lang_en").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("more_lang_hi").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("more_volume_slider").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("wallpaper_section_card").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("icon_style_section_card").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("icon_shape_circle").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("icon_monochrome_switch").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("replay_onboarding_button").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("open_colour_studio_card").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("IRFANRAZAALQADRI").assertDoesNotExist()
         composeTestRule.onNodeWithTag("open_noor_info_card").performScrollTo().assertIsDisplayed().performClick()

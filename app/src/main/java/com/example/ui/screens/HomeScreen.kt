@@ -30,8 +30,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -84,6 +86,10 @@ import com.example.data.NoorUiState
 import com.example.data.WatchDial
 import com.example.domain.IslamicCalculations
 import com.example.domain.LiveLocationHelper
+import com.example.launcher.IslamicGreetingCard
+import com.example.launcher.LauncherSettings
+import com.example.launcher.QuickAccessRow
+import com.example.launcher.ZikrCounterCard
 import com.example.ui.components.DayNightToggleButton
 import com.example.ui.components.NoorCard
 import com.example.ui.components.PrayerWeatherIcon
@@ -124,10 +130,12 @@ fun HomeScreen(
     onTogglePlayPause: () -> Unit,
     onSkipPrevTrack: () -> Unit,
     onSkipNextTrack: () -> Unit,
+    onOpenAppSearch: () -> Unit = { onNavigate(NoorScreen.APPS) },
 ) {
     val tokens = NoorThemeValues.tokens
     val colors = tokens.colors
     val context = LocalContext.current
+    val launcherSettings = remember(context) { LauncherSettings(context) }
 
     // Zero-permission Android document picker for real local audio playback (Naat, Tilawat, etc.)
     val audioPickerLauncher = rememberLauncherForActivityResult(
@@ -191,19 +199,79 @@ fun HomeScreen(
     }
     val palePillBg = lerp(colors.cardColor, colors.caColor, if (colors.isDark) 0.24f else 0.22f)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
     ) {
-        // MAIN 2-COLUMN NEUMORPHIC BENTO GRID
-        Row(
+        val bentoGridHeight = (maxHeight - 166.dp).coerceAtLeast(480.dp)
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // Compact neumorphic Home search pill (opens Apps drawer with search focused)
+            val searchPillShape = RoundedCornerShape(999.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("home_search_pill")
+                    .neuRaised(
+                        base = colors.cardColor,
+                        isDark = colors.isDark,
+                        depth = tokens.shadowDepth,
+                        corner = 24.dp,
+                        offset = 4.dp,
+                        blur = 10.dp,
+                        shadowLight = colors.shadowLight,
+                        shadowDark = colors.shadowDark,
+                    )
+                    .clip(searchPillShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(bounded = true),
+                        onClick = onOpenAppSearch,
+                    )
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Canvas(modifier = Modifier.size(16.dp)) {
+                    val r = size.minDimension * 0.36f
+                    val center = Offset(size.width * 0.42f, size.height * 0.42f)
+                    drawCircle(
+                        color = colors.mutColor,
+                        radius = r,
+                        center = center,
+                        style = Stroke(width = 1.9.dp.toPx()),
+                    )
+                    drawLine(
+                        color = colors.mutColor,
+                        start = Offset(center.x + r * 0.72f, center.y + r * 0.72f),
+                        end = Offset(size.width * 0.90f, size.height * 0.90f),
+                        strokeWidth = 1.9.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+                Text(
+                    text = "Apps ya folder search karein…",
+                    fontFamily = NunitoFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    color = colors.mutColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            // MAIN 2-COLUMN NEUMORPHIC BENTO GRID
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(bentoGridHeight),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             // ==================== LEFT COLUMN ====================
             Column(
                 modifier = Modifier
@@ -1274,6 +1342,16 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        // Launcher widgets kept intact below the Image 1 Home bento layout
+        if (launcherSettings.islamicGreeting) IslamicGreetingCard()
+        if (launcherSettings.quickAccess) QuickAccessRow()
+        ZikrCounterCard(
+            count = launcherSettings.zikrCount,
+            onIncrement = { launcherSettings.incrementZikr() },
+            onReset = { launcherSettings.resetZikr() },
+        )
         }
     }
 }

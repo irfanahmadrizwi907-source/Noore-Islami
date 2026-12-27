@@ -30,9 +30,13 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
@@ -66,6 +70,9 @@ import com.example.data.AppLanguage
 import com.example.data.LocalizedLabels
 import com.example.data.NoorScreen
 import com.example.data.NoorUiState
+import com.example.launcher.IconStyleSection
+import com.example.launcher.LauncherSettings
+import com.example.launcher.WallpaperSection
 import com.example.reminder.DailyReminderCard
 import com.example.ui.components.ColorPickerDialog
 import com.example.ui.components.MulticolorPalettesCard
@@ -99,6 +106,7 @@ fun MoreScreen(
     onVolumeChange: (Float) -> Unit,
     onAdjustHijri: (Int) -> Unit,
     onApplyPreset: (NoorPreset) -> Unit,
+    onShowOnboarding: () -> Unit = {},
 ) {
     val colors = NoorThemeValues.colors
     val context = LocalContext.current
@@ -107,6 +115,7 @@ fun MoreScreen(
     var sehriIftarEnabled by remember { mutableStateOf(AzaanScheduler.isSehriIftarEnabled(context)) }
     var canExactAlarm by remember { mutableStateOf(AzaanScheduler.canScheduleExactAlarms(context)) }
     var isDefaultHome by remember { mutableStateOf(isDefaultHomeApp(context)) }
+    val launcherSettings = remember(context) { LauncherSettings(context) }
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
@@ -176,6 +185,29 @@ fun MoreScreen(
                     tint = colors.goldColor,
                     onClick = { onNavigate(NoorScreen.DUA) },
                     testTag = "tile_dua",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                MoreToolTile(
+                    icon = Icons.Rounded.Tune,
+                    title = "Control Center",
+                    subtitle = "Volume, flash & settings",
+                    tint = colors.accColor,
+                    onClick = { onNavigate(NoorScreen.CONTROL) },
+                    testTag = "tile_control_center",
+                    modifier = Modifier.weight(1f),
+                )
+                MoreToolTile(
+                    icon = Icons.Rounded.NotificationsActive,
+                    title = "Alerts & Azaan",
+                    subtitle = "Alarms & prayer schedule",
+                    tint = colors.goldColor,
+                    onClick = { onNavigate(NoorScreen.ALERTS) },
+                    testTag = "tile_alerts_azaan",
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -503,6 +535,43 @@ fun MoreScreen(
                         )
                     }
                 }
+
+                NoorDivider()
+
+                // Launcher Home & Drawer Switches
+                LauncherToggleRow(
+                    title = "Islamic greeting",
+                    checked = launcherSettings.islamicGreeting,
+                    testTag = "switch_islamic_greeting",
+                    onCheckedChange = { launcherSettings.setIslamicGreeting(it) },
+                )
+                LauncherToggleRow(
+                    title = "Show app labels",
+                    checked = launcherSettings.showAppLabels,
+                    testTag = "switch_show_app_labels",
+                    onCheckedChange = { launcherSettings.setShowAppLabels(it) },
+                )
+                LauncherToggleRow(
+                    title = "Quick access",
+                    checked = launcherSettings.quickAccess,
+                    testTag = "switch_quick_access",
+                    onCheckedChange = { launcherSettings.setQuickAccess(it) },
+                )
+
+                NoorDivider()
+
+                NoorButton(
+                    text = "Onboarding dobara dikhayein",
+                    testTag = "replay_onboarding_button",
+                    onClick = {
+                        LauncherSettings.setOnboardingDone(context, false)
+                        onShowOnboarding()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                )
             }
         }
 
@@ -572,6 +641,12 @@ fun MoreScreen(
             activeColors = state.colors,
             onApplyPreset = onApplyPreset,
         )
+
+        // 6 code-drawn Islamic wallpapers matched to current theme preset
+        WallpaperSection()
+
+        // Icon shape, size slider (40dp–64dp), and monochrome tint settings
+        IconStyleSection()
 
         // NOOR-E-ISLAM Info folder card (replaces old inline developer footer)
         NoorCard(
@@ -1003,3 +1078,41 @@ private fun isDefaultHomeApp(context: Context): Boolean = runCatching {
     }
     resolveInfo?.activityInfo?.packageName == context.packageName
 }.getOrDefault(false)
+
+@Composable
+private fun LauncherToggleRow(
+    title: String,
+    checked: Boolean,
+    testTag: String,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = NoorThemeValues.tokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            fontFamily = NunitoFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            color = colors.inkColor,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag),
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.cardColor,
+                checkedTrackColor = colors.accColor,
+                uncheckedThumbColor = colors.mutColor,
+                uncheckedTrackColor = colors.bgColor,
+                uncheckedBorderColor = colors.dividerColor,
+            ),
+        )
+    }
+}

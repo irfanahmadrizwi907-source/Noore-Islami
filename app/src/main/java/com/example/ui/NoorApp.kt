@@ -77,6 +77,19 @@ import com.example.data.NoorScreen
 import com.example.data.NoorUiState
 import com.example.data.stringsFor
 import com.example.domain.LiveLocationHelper
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
+import com.example.launcher.AlertsScreen
+import com.example.launcher.ControlCenterScreen
+import com.example.launcher.LauncherSettings
+import com.example.launcher.OnboardingScreen
+import kotlin.math.abs
 import com.example.ui.components.neumorphicBevel
 import com.example.ui.components.neumorphicInset
 import com.example.ui.components.neumorphicOuter
@@ -98,6 +111,7 @@ import com.example.ui.theme.NoorThemeValues
 import com.example.ui.theme.NunitoFontFamily
 import com.example.ui.theme.neuInset
 import com.example.ui.theme.neuRaised
+import java.util.TimeZone
 
 @Composable
 fun NoorApp(
@@ -110,6 +124,8 @@ fun NoorApp(
     val scrollState = rememberScrollState()
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
+    var showOnboarding by remember { mutableStateOf(!LauncherSettings.isOnboardingDone(context)) }
+    var autoFocusDrawerSearch by remember { mutableStateOf(false) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -145,10 +161,25 @@ fun NoorApp(
         } else {
             viewModel.setLocationStatus(labels.allowLocationHint)
         }
-        requestNotificationsIfNeeded()
+        if (!showOnboarding) {
+            requestNotificationsIfNeeded()
+        }
     }
 
-    LaunchedEffect(Unit) {
+    fun requestLocationPermissionFlow() {
+        viewModel.markLocationPermissionRequested()
+        runCatching {
+            startupLocationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+        }
+    }
+
+    LaunchedEffect(showOnboarding) {
+        if (showOnboarding) return@LaunchedEffect
         if (LiveLocationHelper.hasLocationPermission(context)) {
             viewModel.startLiveLocationTracking()
             viewModel.refreshLiveLocation(
@@ -157,15 +188,7 @@ fun NoorApp(
             )
             requestNotificationsIfNeeded()
         } else if (!state.hasRequestedLocationOnLaunch) {
-            viewModel.markLocationPermissionRequested()
-            runCatching {
-                startupLocationPermissionLauncher.launch(
-                    arrayOf(
-                        Manifest.permission.ACCESS_FINE_LOCATION,
-                        Manifest.permission.ACCESS_COARSE_LOCATION,
-                    ),
-                )
-            }
+            requestLocationPermissionFlow()
         }
     }
 
@@ -194,6 +217,23 @@ fun NoorApp(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    if (showOnboarding) {
+        OnboardingScreen(
+            currentLanguage = state.language,
+            activeColors = state.colors,
+            onSelectLanguage = viewModel::setLanguage,
+            onApplyPreset = viewModel::applyPreset,
+            onRequestNotifications = { requestNotificationsIfNeeded() },
+            onRequestLocation = { requestLocationPermissionFlow() },
+            onFinish = {
+                LauncherSettings.setOnboardingDone(context, true)
+                showOnboarding = false
+                viewModel.navigateTo(NoorScreen.HOME)
+            },
+        )
+        return
+    }
+
     BackHandler(enabled = !state.currentScreen.isTopLevel) {
         viewModel.navigateBack()
     }
@@ -212,9 +252,87 @@ fun NoorApp(
             modifier = Modifier.fillMaxSize(),
         ) { screen ->
             if (screen == NoorScreen.HOME) {
+                val swipeThresholdPx = with(LocalDensity.current) { 80.dp.toPx() }
+                val swipeVelocityThreshold = 450f
+                val homeNestedScroll = remember(swipeThresholdPx) {
+                    var overscrollY = 0f
+                    var triggered = false
+                    object : NestedScrollConnection {
+                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                            if (source == NestedScrollSource.UserInput &&
+                                ((overscrollY > 0f && available.y < 0f) || (overscrollY < 0f && available.y > 0f))
+                            ) {
+                                overscrollY = 0f
+                            }
+                            return Offset.Zero
+                        }
+
+                        override fun onPostScroll(
+                            consumed: Offset,
+                            available: Offset,
+                            source: NestedScrollSource,
+                        ): Offset {
+                            if (source == NestedScrollSource.UserInput && !triggered) {
+                                if (abs(available.y) > 0f) {
+                                    overscrollY += available.y
+                                    if (overscrollY <= -swipeThresholdPx) {
+                                        triggered = true
+                                        overscrollY = 0f
+                                        viewModel.navigateTo(NoorScreen.APPS)
+                                    } else if (overscrollY >= swipeThresholdPx) {
+                                        triggered = true
+                                        overscrollY = 0f
+                                        viewModel.navigateTo(NoorScreen.CONTROL)
+                                    }
+                                }
+                            }
+                            return Offset.Zero
+                        }
+
+                        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                            if (!triggered) {
+                                if (overscrollY <= -swipeThresholdPx || (overscrollY <= -swipeThresholdPx * 0.5f && available.y <= -swipeVelocityThreshold)) {
+                                    viewModel.navigateTo(NoorScreen.APPS)
+                                } else if (overscrollY >= swipeThresholdPx || (overscrollY >= swipeThresholdPx * 0.5f && available.y >= swipeVelocityThreshold)) {
+                                    viewModel.navigateTo(NoorScreen.CONTROL)
+                                }
+                            }
+                            overscrollY = 0f
+                            triggered = false
+                            return Velocity.Zero
+                        }
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .nestedScroll(homeNestedScroll)
+                        .pointerInput(swipeThresholdPx) {
+                            val velocityTracker = VelocityTracker()
+                            var totalDragY = 0f
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    totalDragY = 0f
+                                    velocityTracker.resetTracking()
+                                },
+                                onVerticalDrag = { change, dragAmount ->
+                                    totalDragY += dragAmount
+                                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                },
+                                onDragEnd = {
+                                    val velocityY = velocityTracker.calculateVelocity().y
+                                    if (totalDragY <= -swipeThresholdPx || (totalDragY <= -swipeThresholdPx * 0.5f && velocityY <= -swipeVelocityThreshold)) {
+                                        viewModel.navigateTo(NoorScreen.APPS)
+                                    } else if (totalDragY >= swipeThresholdPx || (totalDragY >= swipeThresholdPx * 0.5f && velocityY >= swipeVelocityThreshold)) {
+                                        viewModel.navigateTo(NoorScreen.CONTROL)
+                                    }
+                                    totalDragY = 0f
+                                },
+                                onDragCancel = {
+                                    totalDragY = 0f
+                                },
+                            )
+                        }
                         .statusBarsPadding()
                         .navigationBarsPadding()
                         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
@@ -236,6 +354,10 @@ fun NoorApp(
                             onTogglePlayPause = viewModel::togglePlayPause,
                             onSkipPrevTrack = viewModel::skipPrevTrack,
                             onSkipNextTrack = viewModel::skipNextTrack,
+                            onOpenAppSearch = {
+                                autoFocusDrawerSearch = true
+                                viewModel.navigateTo(NoorScreen.APPS)
+                            },
                         )
                     }
                 }
@@ -280,7 +402,60 @@ fun NoorApp(
                     ) {
                         AppDrawerScreen(
                             onClose = viewModel::navigateBack,
+                            showLabels = LauncherSettings(context).showAppLabels,
+                            autoFocusSearch = autoFocusDrawerSearch,
+                            onSearchFocusConsumed = { autoFocusDrawerSearch = false },
+                            onNavigateScreen = viewModel::navigateTo,
                             modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            } else if (screen == NoorScreen.CONTROL) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 14.dp, bottom = 102.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 600.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        ControlCenterScreen(
+                            onBack = viewModel::navigateBack,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            } else if (screen == NoorScreen.ALERTS) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 14.dp, bottom = 102.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 600.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        AlertsScreen(
+                            onBack = viewModel::navigateBack,
+                            prayers = state.todayPrayers,
+                            nextPrayer = state.nextPrayer,
+                            timeZone = TimeZone.getTimeZone(state.timeZoneId),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
@@ -306,6 +481,8 @@ fun NoorApp(
                             NoorScreen.HOME -> Unit
                             NoorScreen.QURAN -> Unit
                             NoorScreen.APPS -> Unit
+                            NoorScreen.CONTROL -> Unit
+                            NoorScreen.ALERTS -> Unit
                             NoorScreen.NAMAZ -> NamazScreen(
                                 state = state,
                                 labels = labels,
@@ -354,6 +531,10 @@ fun NoorApp(
                                 onVolumeChange = viewModel::setVolume,
                                 onAdjustHijri = viewModel::adjustHijri,
                                 onApplyPreset = viewModel::applyPreset,
+                                onShowOnboarding = {
+                                    LauncherSettings.setOnboardingDone(context, false)
+                                    showOnboarding = true
+                                },
                             )
                             NoorScreen.STUDIO -> ColourStudioScreen(
                                 state = state,
@@ -465,6 +646,23 @@ fun NoorApp(
                     }
                 }
                 DockTab(
+                    label = "Apps",
+                    isRtlScript = false,
+                    selected = state.currentScreen == NoorScreen.APPS,
+                    onClick = { viewModel.navigateTo(NoorScreen.APPS) },
+                    testTag = "dock_apps",
+                ) { tint ->
+                    Canvas(modifier = Modifier.size(22.dp)) {
+                        val s = size.width / 24f
+                        val coords = floatArrayOf(5f, 12f, 19f)
+                        for (cy in coords) {
+                            for (cx in coords) {
+                                drawCircle(color = tint, radius = 1.6f * s, center = Offset(cx * s, cy * s))
+                            }
+                        }
+                    }
+                }
+                DockTab(
                     label = labels.namaz,
                     isRtlScript = state.language.isRtl,
                     selected = state.currentScreen == NoorScreen.NAMAZ,
@@ -526,23 +724,6 @@ fun NoorApp(
                             close()
                         }
                         drawPath(diamond, color = tint, style = Stroke(1.6f * s, join = StrokeJoin.Round))
-                    }
-                }
-                DockTab(
-                    label = "Apps",
-                    isRtlScript = false,
-                    selected = state.currentScreen == NoorScreen.APPS,
-                    onClick = { viewModel.navigateTo(NoorScreen.APPS) },
-                    testTag = "dock_apps",
-                ) { tint ->
-                    Canvas(modifier = Modifier.size(22.dp)) {
-                        val s = size.width / 24f
-                        val coords = floatArrayOf(5f, 12f, 19f)
-                        for (cy in coords) {
-                            for (cx in coords) {
-                                drawCircle(color = tint, radius = 1.6f * s, center = Offset(cx * s, cy * s))
-                            }
-                        }
                     }
                 }
                 DockTab(
