@@ -1,4 +1,5 @@
 name: Build APK
+# CI pipeline uses Android SDK 36; app sources are validated on each development push.
 
 on:
   push:
