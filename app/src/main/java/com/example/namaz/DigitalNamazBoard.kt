@@ -34,6 +34,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -70,6 +72,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.launch
 
 // Authentic Glowing LED Mosque Board Palette
 private val BOARD_BG_TOP = Color(0xFF030B18)
@@ -125,6 +128,20 @@ fun DigitalNamazBoard(
     var config by remember { mutableStateOf(LedBoardStorage.load(context)) }
     var showFullSettings by remember { mutableStateOf(false) }
     var selectedPrayerToEdit by remember { mutableStateOf<Int?>(null) } // 0..4 daily, 5 Jumu'ah
+    var showMasjidConnect by remember { mutableStateOf(false) }
+    var connectedMasjidId by remember { mutableStateOf(LedBoardStorage.connectedMasjidId(context)) }
+    var isConnectedMasjidOwner by remember { mutableStateOf(LedBoardStorage.isConnectedMasjidOwner(context)) }
+    val connectScope = rememberCoroutineScope()
+    val connectRepository = remember { MasjidConnectRepository() }
+
+    DisposableEffect(connectedMasjidId) {
+        if (connectedMasjidId.isBlank()) return@DisposableEffect onDispose { }
+        val registration = connectRepository.listen(connectedMasjidId, { cloudConfig ->
+            config = cloudConfig
+            LedBoardStorage.save(context, cloudConfig)
+        }, { /* Keep the last locally cached board available if the network is unavailable. */ })
+        onDispose { registration.remove() }
+    }
 
     val now = state.nowMillis
     val prayers = state.todayPrayers
@@ -753,6 +770,9 @@ fun DigitalNamazBoard(
                 config = updated
                 LedBoardStorage.save(context, updated)
                 runCatching { AzaanScheduler.rescheduleFromSaved(context) }
+                if (connectedMasjidId.isNotBlank() && isConnectedMasjidOwner) {
+                    connectScope.launch { runCatching { connectRepository.publish(connectedMasjidId, updated) } }
+                }
                 selectedPrayerToEdit = null
             },
         )
@@ -765,11 +785,32 @@ fun DigitalNamazBoard(
             autoAzanMillisList = autoAzanMillisList,
             activeTimeZone = activeTimeZone,
             onDismiss = { showFullSettings = false },
+            onConnect = { showMasjidConnect = true },
+            connectedMasjidId = connectedMasjidId,
+            isConnectedMasjidOwner = isConnectedMasjidOwner,
             onSave = { updated ->
                 config = updated
                 LedBoardStorage.save(context, updated)
                 runCatching { AzaanScheduler.rescheduleFromSaved(context) }
+                if (connectedMasjidId.isNotBlank() && isConnectedMasjidOwner) {
+                    connectScope.launch { runCatching { connectRepository.publish(connectedMasjidId, updated) } }
+                }
                 showFullSettings = false
+            },
+        )
+    }
+
+    if (showMasjidConnect) {
+        MasjidConnectDialog(
+            currentConfig = config,
+            onDismiss = { showMasjidConnect = false },
+            onConnected = { id, cloudConfig, owner ->
+                connectedMasjidId = id
+                isConnectedMasjidOwner = owner
+                LedBoardStorage.saveConnection(context, id, owner)
+                config = cloudConfig
+                LedBoardStorage.save(context, cloudConfig)
+                showMasjidConnect = false
             },
         )
     }
@@ -817,6 +858,9 @@ private fun SinglePrayerTimeDialog(
     autoAzanMillis: Long?,
     activeTimeZone: TimeZone,
     onDismiss: () -> Unit,
+    onConnect: () -> Unit,
+    connectedMasjidId: String,
+    isConnectedMasjidOwner: Boolean,
     onSave: (MasjidBoardConfig) -> Unit,
 ) {
     val context = LocalContext.current
@@ -1025,8 +1069,14 @@ private fun MasjidBoardSettingsDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("masjid_name_input"),
                 )
+                OutlinedButton(onClick = onConnect, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (connectedMasjidId.isBlank()) "Masjid Connect · Create / Join" else "Masjid Connect · ${if (isConnectedMasjidOwner) "Owner" else "Connected"}")
+                }
+                if (connectedMasjidId.isNotBlank()) {
+                    Text("Masjid ID: $connectedMasjidId", fontSize = 11.sp)
+                }
                 Text(
-                    text = "Tap any time to customize Azan & Jama'at:",
+                    text = "Tap any time to customize Azan & Jama'at":
                     fontFamily = NunitoFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
