@@ -810,7 +810,7 @@ fun DigitalNamazBoard(
                 LedBoardStorage.saveConnection(context, id, owner)
                 config = cloudConfig
                 LedBoardStorage.save(context, cloudConfig)
-                showMasjidConnect = false
+                if (!owner) showMasjidConnect = false
             },
         )
     }
