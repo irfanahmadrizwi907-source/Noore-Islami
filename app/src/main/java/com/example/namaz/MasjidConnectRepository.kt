@@ -1,5 +1,8 @@
 package com.example.namaz
 
+import android.content.Context
+import com.example.R
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
@@ -12,9 +15,22 @@ import kotlinx.coroutines.tasks.await
  * Anyone with its ID can read the published timetable to connect another board.
  */
 class MasjidConnectRepository(
-    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+    private val firestore: FirebaseFirestore,
+    private val auth: FirebaseAuth,
 ) {
+    constructor(context: Context) : this(
+        firestore = resolveFirestore(context),
+        auth = FirebaseAuth.getInstance(),
+    )
+
+    companion object {
+        private fun resolveFirestore(context: Context): FirebaseFirestore {
+            val appContext = context.applicationContext
+            if (FirebaseApp.getApps(appContext).isEmpty()) FirebaseApp.initializeApp(appContext)
+            val databaseId = appContext.getString(R.string.firestore_database_id)
+            return if (databaseId.isBlank()) FirebaseFirestore.getInstance() else FirebaseFirestore.getInstance(databaseId)
+        }
+    }
     fun currentUserEmail(): String? = auth.currentUser?.email
 
     suspend fun create(config: MasjidBoardConfig): String {
