@@ -52,7 +52,7 @@ jobs:
             exit 1
           fi
           printf '%s' "$NOOR_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/debug.keystore"
-          keytool -list -keystore "$GITHUB_WORKSPACE/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+          keytool -list -v -keystore "$GITHUB_WORKSPACE/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
