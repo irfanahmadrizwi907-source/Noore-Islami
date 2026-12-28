@@ -785,7 +785,7 @@ fun DigitalNamazBoard(
             autoAzanMillisList = autoAzanMillisList,
             activeTimeZone = activeTimeZone,
             onDismiss = { showFullSettings = false },
-            onConnect = { showMasjidConnect = true },
+            onConnect = { showFullSettings = false; showMasjidConnect = true },
             connectedMasjidId = connectedMasjidId,
             isConnectedMasjidOwner = isConnectedMasjidOwner,
             onSave = { updated ->
