@@ -24,13 +24,13 @@ class MasjidConnectRepository(
             throw IllegalStateException("Google account email verified hona zaroori hai.")
         }
         val doc = firestore.collection(COLLECTION).document()
-        doc.set(config.toCloudMap(user.uid, user.email.orEmpty(), ownerUid = user.uid)).await()
+        doc.set(config.toCloudMap(user.uid, user.email.orEmpty())).await()
         return doc.id
     }
 
     suspend fun connect(masjidId: String): MasjidBoardConfig {
-        val id = masjidId.trim().uppercase()
-        require(id.matches(Regex("^[A-Z0-9]{20}$"))) { "Masjid ID sahi format mein nahi hai." }
+        val id = masjidId.trim()
+        require(id.matches(Regex("^[A-Za-z0-9]{20}$"))) { "Masjid ID sahi format mein nahi hai." }
         val snapshot = firestore.collection(COLLECTION).document(id).get().await()
         if (!snapshot.exists()) throw IllegalArgumentException("Is Masjid ID se koi board nahi mila.")
         return snapshot.toBoardConfig()
@@ -61,7 +61,7 @@ class MasjidConnectRepository(
         if (snapshot.getString("ownerUid") != user.uid) {
             throw SecurityException("Sirf Masjid owner timetable update kar sakta hai.")
         }
-        ref.set(config.toCloudMap(user.uid, user.email.orEmpty(), user.uid), SetOptions.merge()).await()
+        ref.set(config.toCloudMap(user.uid, user.email.orEmpty()), SetOptions.merge()).await()
     }
 
     companion object {
@@ -72,7 +72,7 @@ class MasjidConnectRepository(
     }
 }
 
-private fun MasjidBoardConfig.toCloudMap(ownerUid: String, ownerEmail: String, ignored: String): Map<String, Any> =
+private fun MasjidBoardConfig.toCloudMap(ownerUid: String, ownerEmail: String): Map<String, Any> =
     mapOf(
         "ownerUid" to ownerUid,
         "ownerEmail" to ownerEmail,
