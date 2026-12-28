@@ -132,7 +132,7 @@ fun DigitalNamazBoard(
     var connectedMasjidId by remember { mutableStateOf(LedBoardStorage.connectedMasjidId(context)) }
     var isConnectedMasjidOwner by remember { mutableStateOf(LedBoardStorage.isConnectedMasjidOwner(context)) }
     val connectScope = rememberCoroutineScope()
-    val connectRepository = remember { MasjidConnectRepository() }
+    val connectRepository = remember(context) { MasjidConnectRepository(context) }
 
     DisposableEffect(connectedMasjidId) {
         if (connectedMasjidId.isBlank()) return@DisposableEffect onDispose { }
