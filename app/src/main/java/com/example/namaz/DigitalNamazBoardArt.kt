@@ -77,7 +77,23 @@ object LedBoardStorage {
         )
     }
 
-    fun connectedMasjidId(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CONNECTED_MASJID_ID, "").orEmpty()\n\n    fun isConnectedMasjidOwner(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_CONNECTED_MASJID_OWNER, false)\n\n    fun saveConnection(context: Context, masjidId: String, isOwner: Boolean) {\n        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()\n            .putString(KEY_CONNECTED_MASJID_ID, masjidId)\n            .putBoolean(KEY_CONNECTED_MASJID_OWNER, isOwner)\n            .apply()\n    }\n\n    fun clearConnection(context: Context) {\n        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()\n            .remove(KEY_CONNECTED_MASJID_ID).remove(KEY_CONNECTED_MASJID_OWNER).apply()\n    }\n\n    fun save(context: Context, config: MasjidBoardConfig) {
+    fun connectedMasjidId(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CONNECTED_MASJID_ID, "").orEmpty()
+
+    fun isConnectedMasjidOwner(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_CONNECTED_MASJID_OWNER, false)
+
+    fun saveConnection(context: Context, masjidId: String, isOwner: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_CONNECTED_MASJID_ID, masjidId)
+            .putBoolean(KEY_CONNECTED_MASJID_OWNER, isOwner)
+            .apply()
+    }
+
+    fun clearConnection(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_CONNECTED_MASJID_ID).remove(KEY_CONNECTED_MASJID_OWNER).apply()
+    }
+
+    fun save(context: Context, config: MasjidBoardConfig) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.edit()
             .putString(KEY_MOSQUE_NAME, config.mosqueName.trim())
