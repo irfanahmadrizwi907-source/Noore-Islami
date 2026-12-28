@@ -40,6 +40,8 @@ object LedBoardStorage {
     private const val KEY_OFFSETS = "jamaat_offsets"
     private const val KEY_CUSTOM_AZAN = "custom_azan_times"
     private const val KEY_CUSTOM_JAMAAT = "custom_jamaat_times"
+    private const val KEY_CONNECTED_MASJID_ID = "connected_masjid_id"
+    private const val KEY_CONNECTED_MASJID_OWNER = "connected_masjid_owner"
 
     private val DEFAULT_OFFSETS = listOf(20, 15, 15, 5, 15)
     private val EMPTY_FIVE = listOf("", "", "", "", "")
@@ -75,7 +77,7 @@ object LedBoardStorage {
         )
     }
 
-    fun save(context: Context, config: MasjidBoardConfig) {
+    fun connectedMasjidId(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CONNECTED_MASJID_ID, "").orEmpty()\n\n    fun isConnectedMasjidOwner(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_CONNECTED_MASJID_OWNER, false)\n\n    fun saveConnection(context: Context, masjidId: String, isOwner: Boolean) {\n        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()\n            .putString(KEY_CONNECTED_MASJID_ID, masjidId)\n            .putBoolean(KEY_CONNECTED_MASJID_OWNER, isOwner)\n            .apply()\n    }\n\n    fun clearConnection(context: Context) {\n        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()\n            .remove(KEY_CONNECTED_MASJID_ID).remove(KEY_CONNECTED_MASJID_OWNER).apply()\n    }\n\n    fun save(context: Context, config: MasjidBoardConfig) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.edit()
             .putString(KEY_MOSQUE_NAME, config.mosqueName.trim())
