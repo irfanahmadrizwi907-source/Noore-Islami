@@ -858,9 +858,6 @@ private fun SinglePrayerTimeDialog(
     autoAzanMillis: Long?,
     activeTimeZone: TimeZone,
     onDismiss: () -> Unit,
-    onConnect: () -> Unit,
-    connectedMasjidId: String,
-    isConnectedMasjidOwner: Boolean,
     onSave: (MasjidBoardConfig) -> Unit,
 ) {
     val context = LocalContext.current
