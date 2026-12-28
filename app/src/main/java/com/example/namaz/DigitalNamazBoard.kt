@@ -1019,6 +1019,9 @@ private fun MasjidBoardSettingsDialog(
     autoAzanMillisList: List<Long?>,
     activeTimeZone: TimeZone,
     onDismiss: () -> Unit,
+    onConnect: () -> Unit,
+    connectedMasjidId: String,
+    isConnectedMasjidOwner: Boolean,
     onSave: (MasjidBoardConfig) -> Unit,
 ) {
     val context = LocalContext.current
@@ -1076,7 +1079,7 @@ private fun MasjidBoardSettingsDialog(
                     Text("Masjid ID: $connectedMasjidId", fontSize = 11.sp)
                 }
                 Text(
-                    text = "Tap any time to customize Azan & Jama'at":
+                    text = "Tap any time to customize Azan & Jama'at",
                     fontFamily = NunitoFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
