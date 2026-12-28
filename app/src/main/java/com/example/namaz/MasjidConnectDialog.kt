@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -26,7 +27,8 @@ fun MasjidConnectDialog(
     onDismiss: () -> Unit,
     onConnected: (String, MasjidBoardConfig, Boolean) -> Unit,
 ) {
-    val repository = remember { MasjidConnectRepository() }
+    val context = LocalContext.current
+    val repository = remember(context) { MasjidConnectRepository(context) }
     val scope = rememberCoroutineScope()
     var masjidId by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
