@@ -24,6 +24,8 @@ class MasjidConnectRepository(
     )
 
     companion object {
+        const val COLLECTION = "masjids"
+
         private fun resolveFirestore(context: Context): FirebaseFirestore {
             val appContext = context.applicationContext
             if (FirebaseApp.getApps(appContext).isEmpty()) FirebaseApp.initializeApp(appContext)
@@ -80,12 +82,6 @@ class MasjidConnectRepository(
         ref.set(config.toCloudMap(user.uid, user.email.orEmpty()), SetOptions.merge()).await()
     }
 
-    companion object {
-        const val COLLECTION = "masjids"
-
-        fun configFrom(snapshot: com.google.firebase.firestore.DocumentSnapshot): MasjidBoardConfig =
-            snapshot.toBoardConfig()
-    }
 }
 
 private fun MasjidBoardConfig.toCloudMap(ownerUid: String, ownerEmail: String): Map<String, Any> =
